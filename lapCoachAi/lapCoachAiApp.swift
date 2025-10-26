@@ -25,7 +25,59 @@ struct lapCoachAiApp: App {
 
     var body: some Scene {
         WindowGroup {
+<<<<<<< Updated upstream
             ContentView()
+=======
+            RootRouterView()
+                .environmentObject(authViewModel)
+                .environmentObject(sessionViewModel)
+        }
+        .modelContainer(for: [LapSession.self, LapData.self])
+    }
+}
+
+// MARK: - Root Router
+/// RootRouterView decides which high-level screen to show based on auth state
+private struct RootRouterView: View {
+    @EnvironmentObject private var authViewModel: AuthViewModel
+    
+    var body: some View {
+        Group {
+            if authViewModel.isAuthenticated {
+                MainTabView()
+            } else {
+                AuthView()
+            }
+        }
+    }
+}
+
+// MARK: - Main Tab View
+/// Main authenticated view with tabs: Home, Record, Leaderboard
+struct MainTabView: View {
+    var body: some View {
+        TabView {
+            NavigationStack {
+                HomeView()
+            }
+            .tabItem {
+                Label("Home", systemImage: "house.fill")
+            }
+            
+            NavigationStack {
+                RecordSessionView()
+            }
+            .tabItem {
+                Label("Record", systemImage: "record.circle")
+            }
+            
+            NavigationStack {
+                LeaderboardView()
+            }
+            .tabItem {
+                Label("Leaderboard", systemImage: "list.number")
+            }
+>>>>>>> Stashed changes
         }
         .modelContainer(sharedModelContainer)
     }
