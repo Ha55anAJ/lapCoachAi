@@ -44,19 +44,12 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		5C7A2C772EABA5DA009D42F0 /* Exceptions for "lapCoachAi" folder in "lapCoachAiTests" target */ = {
+		5C7A2CFB2EAD741C009D42F0 /* Exceptions for "lapCoachAi" folder in "lapCoachAi" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				"LapCoachAI Google Service Info.plist",
+				Info.plist,
 			);
-			target = 5C8165A92EAAB9CB0057199E /* lapCoachAiTests */;
-		};
-		5C7A2C782EABA5DA009D42F0 /* Exceptions for "lapCoachAi" folder in "lapCoachAiUITests" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				"LapCoachAI Google Service Info.plist",
-			);
-			target = 5C8165B32EAAB9CB0057199E /* lapCoachAiUITests */;
+			target = 5C81659A2EAAB9C90057199E /* lapCoachAi */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -64,8 +57,7 @@
 		5C81659D2EAAB9C90057199E /* lapCoachAi */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				5C7A2C772EABA5DA009D42F0 /* Exceptions for "lapCoachAi" folder in "lapCoachAiTests" target */,
-				5C7A2C782EABA5DA009D42F0 /* Exceptions for "lapCoachAi" folder in "lapCoachAiUITests" target */,
+				5C7A2CFB2EAD741C009D42F0 /* Exceptions for "lapCoachAi" folder in "lapCoachAi" target */,
 			);
 			path = lapCoachAi;
 			sourceTree = "<group>";
@@ -460,6 +452,9 @@
 				DEVELOPMENT_TEAM = A783DQ5MNB;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = lapCoachAi/Info.plist;
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "LapCoachAI tracks your position during racing sessions.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "LapCoachAI needs GPS access to record your lap times accurately.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -492,6 +487,9 @@
 				DEVELOPMENT_TEAM = A783DQ5MNB;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = lapCoachAi/Info.plist;
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "LapCoachAI tracks your position during racing sessions.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "LapCoachAI needs GPS access to record your lap times accurately.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

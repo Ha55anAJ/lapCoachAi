@@ -10,28 +10,24 @@
 import SwiftUI
 import SwiftData
 import Combine
+import FirebaseCore
+
+class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        FirebaseApp.configure()
+        return true
+    }
+}
 
 @main
 struct lapCoachAiApp: App {
     @StateObject private var authViewModel = AuthViewModel()
     @StateObject private var sessionViewModel = SessionViewModel()
     
-//    var sharedModelContainer: ModelContainer = {
-//        let schema = Schema([
-//            LapSession.self, LapData.self
-//        ])
-//        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-//        
-//        do {
-//            return try ModelContainer(for: schema, configurations: [modelConfiguration])
-//        } catch {
-//            fatalError("Could not create ModelContainer: \(error)")
-//        }
-//    }()
+    @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     
     init() {
-        // FirebaseManager.shared initialization happens automatically on first access
-        // This triggers FirebaseApp.configure() in FirebaseManager's init
         _ = FirebaseManager.shared
     }
     
