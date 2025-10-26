@@ -29,11 +29,6 @@
 		5C8165B42EAAB9CB0057199E /* lapCoachAiUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = lapCoachAiUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
-<<<<<<< Updated upstream
-/* Begin PBXFileSystemSynchronizedRootGroup section */
-		5C81659D2EAAB9C90057199E /* lapCoachAi */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-=======
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
 		5C7A2CFB2EAD741C009D42F0 /* Exceptions for "lapCoachAi" folder in "lapCoachAi" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
@@ -50,7 +45,6 @@
 			exceptions = (
 				5C7A2CFB2EAD741C009D42F0 /* Exceptions for "lapCoachAi" folder in "lapCoachAi" target */,
 			);
->>>>>>> Stashed changes
 			path = lapCoachAi;
 			sourceTree = "<group>";
 		};
