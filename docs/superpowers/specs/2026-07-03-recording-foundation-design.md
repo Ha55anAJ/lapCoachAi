@@ -171,7 +171,7 @@ Location: `Application Support/Telemetry/<sessionUUID>.lct`, `isExcludedFromBack
 
 `t: Float32` (session-relative s), `userAccel x/y/z: Int16` (scale 1 mg = 0.001 g), `rotationRate x/y/z: Int16` (scale 0.001 rad/s), `attitude quaternion w/x/y/z: Int16` (scale 1/32767). Device-frame, reference frame `.xArbitraryZVertical` (no magnetometer). Yaw is arbitrary at capture and resolved offline against GPS course — the foundation stores the raw inputs, it does not fuse.
 
-**Event record (16 bytes)** — `t: Float64` (interpolated crossing time for laps), `kind: UInt8` (lapCrossing/background/foreground/gpsGap/stationary), `lapNumber: UInt16`, `flags: UInt8` (isOutLap/isComplete bits), `pad`.
+**Event record (16 bytes)** — `t: Float64` (interpolated crossing time for laps), `kind: UInt8` (lapCrossing/background/foreground/gpsGap/stationary), `flags: UInt8` (isOutLap/isComplete bits), `lapNumber: UInt16`, `pad` (`flags` precedes `lapNumber` so the `UInt16` stays 2-byte-aligned).
 
 **Reanchor record (16 bytes)** — `wallEpoch: Float64`, `uptime: Float64`; written every ~30 s so wall-clock steps are detectable and correctable offline.
 
