@@ -94,6 +94,22 @@ struct TelemetryFormatTests {
         #expect(TelemetryFormat.scanChunk(stub, at: TelemetryFormat.headerSize) == nil)
     }
 
+    @Test func corruptedSampleCountReturnsNilInsteadOfCrashing() throws {
+        // A valid GPS chunk of 1 sample, but with the header's sampleCount
+        // fabricated to claim 6 samples over the same (unchanged) payload.
+        // byteLength still matches the real payload, so scanChunk's tail
+        // check passes and the CRC (which only covers payload bytes) still
+        // verifies — only the cross-check against sampleCount * recordSize
+        // can catch this corruption.
+        let chunk = TelemetryFormat.gpsChunk([sampleGPS()])
+        var scanned = try #require(TelemetryFormat.scanChunk(chunk, at: 0))
+        #expect(scanned.header.sampleCount == 1)
+        scanned.header.sampleCount = 6   // 6 * 52 != actual payload length (52)
+
+        #expect(TelemetryFormat.verifyCRC(chunk, payload: scanned.payload, expected: scanned.header.crc32))
+        #expect(TelemetryFormat.logicalPayload(chunk, header: scanned.header, payload: scanned.payload) == nil)
+    }
+
     @Test func motionQuantizationRoundTripsWithLZFSE() throws {
         var samples: [MotionSample] = []
         for i in 0..<300 {

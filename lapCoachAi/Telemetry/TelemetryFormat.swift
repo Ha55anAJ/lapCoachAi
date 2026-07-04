@@ -109,6 +109,7 @@ extension TelemetryFormat {
     }
     static func lzfseDecompress(_ src: Data, expectedSize: Int) -> Data? {
         if expectedSize == 0 { return Data() }
+        guard !src.isEmpty else { return nil }
         var dst = Data(count: expectedSize)
         let n = dst.withUnsafeMutableBytes { dp -> Int in
             src.withUnsafeBytes { sp -> Int in
@@ -209,9 +210,11 @@ extension TelemetryFormat {
         let s = data.startIndex
         let slice = Data(data[(s + payload.lowerBound)..<(s + payload.upperBound)])
         guard let kind = ChunkKind(rawValue: header.kind) else { return slice }
+        let expectedSize = header.sampleCount * logicalRecordSize(kind: kind)
         if header.codec == ChunkCodec.lzfse.rawValue {
-            return lzfseDecompress(slice, expectedSize: header.sampleCount * logicalRecordSize(kind: kind))
+            return lzfseDecompress(slice, expectedSize: expectedSize)
         }
+        guard slice.count == expectedSize else { return nil }
         return slice
     }
 }
