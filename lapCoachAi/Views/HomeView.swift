@@ -167,12 +167,35 @@ struct SessionRowView: View {
     }
 }
 
+// MARK: - Session Map Entry Gate
+extension LapSession {
+    /// True when the session is **finalized and has a telemetry trace**, i.e. the
+    /// Session Map / analysis screen can be opened for it (spec §6.1, §9):
+    /// `telemetryFileName != nil && state != "recording"`. An in-progress or
+    /// recovering session over a partial trace is excluded.
+    var canShowSessionMap: Bool {
+        telemetryFileName != nil && state != "recording"
+    }
+}
+
 // MARK: - Session Detail View
 struct SessionDetailView: View {
     let session: LapSession
-    
+
     var body: some View {
         List {
+            // Prominent entry point to the SP2 Session Map — only for finalized
+            // sessions that have a telemetry trace (spec §6.1).
+            if session.canShowSessionMap {
+                Section {
+                    NavigationLink(destination: SessionMapView(session: session)) {
+                        Label("Session Map", systemImage: "map")
+                            .font(.headline)
+                            .foregroundStyle(Color.racingBlue)
+                    }
+                }
+            }
+
             Section("Session Info") {
                 LabeledContent("Track", value: session.trackName)
                 LabeledContent("Date", value: session.date.formattedString())
