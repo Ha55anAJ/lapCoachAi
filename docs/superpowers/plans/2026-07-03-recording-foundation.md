@@ -19,7 +19,7 @@
 - **Telemetry is stored raw** per spec §5.2: GPS ~1 Hz (52-byte records), 100 Hz motion (24-byte int16-quantized records, lzfse-compressed), plus event / reanchor / quality chunks, a CRC per chunk, little-endian, in `Application Support/Telemetry/<sessionUUID>.lct`.
 - **Frozen cross-unit interfaces:** the value types (Task 3), `ClockSync` (Task 6), `LapTimingEngine` + `GateLine` + `LapCrossing` (Task 7), `TelemetryWriter` / `TelemetryReader` (Tasks 4–5), `SessionStore` (Task 11), `RecordingCoordinator` + `RecordingCoordinatorDelegate` (Task 12), and the SwiftData additions (Task 2) are the contract between tasks — their signatures must match verbatim wherever another task references them.
 - **Precision is coaching-grade** (~0.1–0.2 s lap-to-lap on iPhone GPS); the UI states this plainly. No transponder-grade claims.
-- **TDD and frequent commits:** each task ends with a passing test (or a lint/build check for pure config/UI tasks) and exactly one commit, and every task leaves the app compiling. Build check: `xcodebuild build -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16'`.
+- **TDD and frequent commits:** each task ends with a passing test (or a lint/build check for pure config/UI tasks) and exactly one commit, and every task leaves the app compiling. Build check: `xcodebuild build -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17'`.
 
 ---
 
@@ -96,7 +96,7 @@ Expected: PASS — prints `/Users/hassan/Developer/lapCoachAi/lapCoachAi/Privacy
 
 - [ ] **Step 5: Verify the app still builds with the changed plist and new manifest**
 
-Run: `xcodebuild build -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16'`
+Run: `xcodebuild build -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17'`
 Expected: PASS — build terminates with `** BUILD SUCCEEDED **` (the merged `Info.plist` remains valid and the `.xcprivacy` is picked up as a bundle resource).
 
 - [ ] **Step 6: Commit**
@@ -233,7 +233,7 @@ struct LapDataSchemaTests {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/LapDataSchemaTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/LapDataSchemaTests`
 Expected: FAIL — test target does not compile: `LapSession` has no `telemetryFileName`/`trackId`/`anchorWallEpoch`/`anchorUptime`/`state`/`schemaVersion`/`worstThermalState`, and `LapData` has no `id`/`startT`/`endT`/`isComplete`/`isOutLap` (nor the extended initializers).
 
 - [ ] **Step 3: Add the V2 fields to `LapSession`**
@@ -453,7 +453,7 @@ extension Track {
 
 - [ ] **Step 5: Run test to verify it passes**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/LapDataSchemaTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/LapDataSchemaTests`
 Expected: PASS — all three tests green; the app target still compiles (existing `LapData(lapNumber:lapTime:maxSpeed:avgSpeed:)` and `LapSession(trackName:…)` call sites bind to the defaulted params).
 
 - [ ] **Step 6: Commit**
@@ -565,7 +565,7 @@ struct TrackModelTests {
 
 - [ ] **Step 8: Run test to verify it fails**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/TrackModelTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/TrackModelTests`
 Expected: FAIL — test target does not compile: `TrackModel` and `TrackGate` are undefined.
 
 - [ ] **Step 9: Create the `TrackModel` and `TrackGate` models**
@@ -790,7 +790,7 @@ final class PersistenceController {
 
 - [ ] **Step 11: Run test to verify it passes**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/TrackModelTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/TrackModelTests`
 Expected: PASS — both tests green; the app compiles with `TrackModel.self`/`TrackGate.self` registered in both `Schema` lists and the hardened container init.
 
 - [ ] **Step 12: Commit**
@@ -879,7 +879,7 @@ struct TelemetryFormatTests {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/TelemetryFormatTests/headerRoundTrips`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/TelemetryFormatTests/headerRoundTrips`
 Expected: FAIL — `TelemetryHeader` and `TelemetryFormat` are not defined (compile error).
 
 - [ ] **Step 3: Write minimal implementation (types + header codec + primitives)**
@@ -1099,7 +1099,7 @@ extension TelemetryFormat {
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/TelemetryFormatTests/headerRoundTrips -only-testing:lapCoachAiTests/TelemetryFormatTests/headerRejectsBadMagic -only-testing:lapCoachAiTests/TelemetryFormatTests/headerRejectsTruncated`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/TelemetryFormatTests/headerRoundTrips -only-testing:lapCoachAiTests/TelemetryFormatTests/headerRejectsBadMagic -only-testing:lapCoachAiTests/TelemetryFormatTests/headerRejectsTruncated`
 Expected: PASS
 
 - [ ] **Step 5: Write the failing test (chunk framework + GPS + robustness)**
@@ -1170,7 +1170,7 @@ Add these methods to `struct TelemetryFormatTests`:
 
 - [ ] **Step 6: Run test to verify it fails**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/TelemetryFormatTests/gpsChunkRoundTrips`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/TelemetryFormatTests/gpsChunkRoundTrips`
 Expected: FAIL — `gpsChunk`, `buildChunkBytes`, `scanChunk`, `verifyCRC`, `logicalPayload`, `decodeGPSPayload` not defined (compile error).
 
 - [ ] **Step 7: Write minimal implementation (chunk framework + GPS payload)**
@@ -1292,7 +1292,7 @@ extension TelemetryFormat {
 
 - [ ] **Step 8: Run test to verify it passes**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/TelemetryFormatTests/gpsChunkRoundTrips -only-testing:lapCoachAiTests/TelemetryFormatTests/crcMismatchDetected -only-testing:lapCoachAiTests/TelemetryFormatTests/unknownChunkSkippedByLength -only-testing:lapCoachAiTests/TelemetryFormatTests/truncatedTailReturnsNil`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/TelemetryFormatTests/gpsChunkRoundTrips -only-testing:lapCoachAiTests/TelemetryFormatTests/crcMismatchDetected -only-testing:lapCoachAiTests/TelemetryFormatTests/unknownChunkSkippedByLength -only-testing:lapCoachAiTests/TelemetryFormatTests/truncatedTailReturnsNil`
 Expected: PASS
 
 - [ ] **Step 9: Write the failing test (motion quantization + lzfse, event/reanchor/quality)**
@@ -1357,7 +1357,7 @@ Add these methods to `struct TelemetryFormatTests`:
 
 - [ ] **Step 10: Run test to verify it fails**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/TelemetryFormatTests/motionQuantizationRoundTripsWithLZFSE`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/TelemetryFormatTests/motionQuantizationRoundTripsWithLZFSE`
 Expected: FAIL — `motionChunk`, `decodeMotionPayload`, `eventChunk`, `reanchorChunk`, `qualityChunk`, `decodeEventPayload`, `decodeReanchorPayload`, `decodeQualityPayload` not defined (compile error).
 
 - [ ] **Step 11: Write minimal implementation (motion + event + reanchor + quality)**
@@ -1527,7 +1527,7 @@ extension TelemetryFormat {
 
 - [ ] **Step 12: Run test to verify it passes**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/TelemetryFormatTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/TelemetryFormatTests`
 Expected: PASS (all 9 tests)
 
 - [ ] **Step 13: Commit**
@@ -1640,7 +1640,7 @@ struct TelemetryWriterTests {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/TelemetryWriterTests/abortDeletesFile`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/TelemetryWriterTests/abortDeletesFile`
 Expected: FAIL — `TelemetryWriter` not defined (compile error).
 
 - [ ] **Step 3: Write minimal implementation**
@@ -1741,7 +1741,7 @@ actor TelemetryWriter {
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/TelemetryWriterTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/TelemetryWriterTests`
 Expected: PASS (both tests)
 
 - [ ] **Step 5: Commit**
@@ -1885,7 +1885,7 @@ struct TelemetryReaderTests {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/TelemetryReaderTests/readsBackCountsAndEvents`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/TelemetryReaderTests/readsBackCountsAndEvents`
 Expected: FAIL — `TelemetryReader` not defined (compile error).
 
 - [ ] **Step 3: Write minimal implementation**
@@ -1982,7 +1982,7 @@ final class TelemetryReader {
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/TelemetryReaderTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/TelemetryReaderTests`
 Expected: PASS (all 5 tests)
 
 - [ ] **Step 5: Commit**
@@ -2083,7 +2083,7 @@ struct ClockSyncTests {
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/ClockSyncTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/ClockSyncTests`
 Expected: FAIL — `ClockSync` type not defined; the test target does not compile (`cannot find 'ClockSync' in scope`).
 
 - [ ] **Step 3: Write minimal implementation**
@@ -2152,7 +2152,7 @@ struct ClockSync: Equatable {
 ```
 
 - [ ] **Step 4: Run test to verify it passes**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/ClockSyncTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/ClockSyncTests`
 Expected: PASS — all 5 tests in `ClockSyncTests` pass.
 
 - [ ] **Step 5: Write the failing test**
@@ -2207,7 +2207,7 @@ struct ReanchorClassificationTests {
 ```
 
 - [ ] **Step 6: Run test to verify it fails**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/ReanchorClassificationTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/ReanchorClassificationTests`
 Expected: FAIL — `classifyReanchorInterval`/`ReanchorInterval` not defined; the test target does not compile (`type 'ClockSync' has no member 'classifyReanchorInterval'`).
 
 - [ ] **Step 7: Write minimal implementation**
@@ -2261,7 +2261,7 @@ extension ClockSync {
 ```
 
 - [ ] **Step 8: Run test to verify it passes**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/ReanchorClassificationTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/ReanchorClassificationTests`
 Expected: PASS — all 5 tests in `ReanchorClassificationTests` pass.
 
 - [ ] **Step 9: Commit**
@@ -2504,7 +2504,7 @@ private func startFinishGate() -> GateLine {
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/LapTimingEngineTests/cleanThreeLapRunYieldsLapsOneTwoThree`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/LapTimingEngineTests/cleanThreeLapRunYieldsLapsOneTwoThree`
 Expected: FAIL — does not compile: `GateLine`, `LapCrossing`, and `LapTimingEngine` are not defined yet.
 
 - [ ] **Step 3: Write minimal implementation (cycle 1 — no degraded fallback)**
@@ -2713,7 +2713,7 @@ struct LapTimingEngine {
 ```
 
 - [ ] **Step 4: Run tests to verify they pass**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/LapTimingEngineTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/LapTimingEngineTests`
 Expected: PASS — all six cycle-1 tests green.
 
 - [ ] **Step 5: Commit**
@@ -2767,7 +2767,7 @@ Append this test to `lapCoachAiTests/LapTimingEngineTests.swift`, inside the `La
 ```
 
 - [ ] **Step 7: Run the test to verify it fails**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/LapTimingEngineTests/degradedFallbackEngagesAfter180sAndDetectsAt18m`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/LapTimingEngineTests/degradedFallbackEngagesAfter180sAndDetectsAt18m`
 Expected: FAIL — `isDegraded` is hardcoded `false` and the accuracy gate never widens, so the 18 m crossing is rejected: `crossings` is empty (`count == 1` and `isDegraded == true` both fail).
 
 - [ ] **Step 8: Write minimal implementation (add the degraded latch)**
@@ -2988,7 +2988,7 @@ struct LapTimingEngine {
 ```
 
 - [ ] **Step 9: Run the full suite to verify it passes**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/LapTimingEngineTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/LapTimingEngineTests`
 Expected: PASS — all seven tests green (six cycle-1 tests plus the degraded-fallback test).
 
 - [ ] **Step 10: Commit**
@@ -3073,7 +3073,7 @@ struct TrackStoreTests {
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/TrackStoreTests/seedingIsIdempotentAndGateHiddenUntilCalibrated`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/TrackStoreTests/seedingIsIdempotentAndGateHiddenUntilCalibrated`
 Expected: FAIL — the test target does not compile (`TrackStore` type is not defined).
 
 - [ ] **Step 3: Write minimal implementation**
@@ -3156,7 +3156,7 @@ final class TrackStore {
 ```
 
 - [ ] **Step 4: Run test to verify it passes**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/TrackStoreTests/seedingIsIdempotentAndGateHiddenUntilCalibrated`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/TrackStoreTests/seedingIsIdempotentAndGateHiddenUntilCalibrated`
 Expected: PASS
 
 - [ ] **Step 5: Write the failing calibration-geometry test**
@@ -3208,7 +3208,7 @@ Add this test method inside the `TrackStoreTests` struct in `lapCoachAiTests/Tra
 ```
 
 - [ ] **Step 6: Run test to verify it fails**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/TrackStoreTests/calibrationProducesPerpendicularCentredGate`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/TrackStoreTests/calibrationProducesPerpendicularCentredGate`
 Expected: FAIL — the test target does not compile (`calibrateStartFinish(trackId:crossingLat:crossingLon:courseDegrees:width:)` is not a member of `TrackStore`).
 
 - [ ] **Step 7: Write minimal implementation**
@@ -3266,7 +3266,7 @@ Add these two methods inside the `TrackStore` class body in `lapCoachAi/Services
 ```
 
 - [ ] **Step 8: Run test to verify it passes**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/TrackStoreTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/TrackStoreTests`
 Expected: PASS (both `seedingIsIdempotentAndGateHiddenUntilCalibrated` and `calibrationProducesPerpendicularCentredGate`)
 
 - [ ] **Step 9: Commit**
@@ -3334,7 +3334,7 @@ import CoreLocation
 }
 ```
 - [ ] **Step 2: Run test to verify it fails**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/LocationServiceTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/LocationServiceTests`
 Expected: FAIL — build error: cannot find `bundleHasLocationBackgroundMode` in scope (function not yet defined).
 - [ ] **Step 3: Write minimal implementation** (create the file with just the predicate)
 ```swift
@@ -3359,7 +3359,7 @@ func bundleHasLocationBackgroundMode(_ plist: [String: Any]) -> Bool {
 }
 ```
 - [ ] **Step 4: Run test to verify it passes**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/LocationServiceTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/LocationServiceTests`
 Expected: PASS
 - [ ] **Step 5: Commit**
 ```bash
@@ -3400,7 +3400,7 @@ git add lapCoachAi/Services/LocationService.swift lapCoachAiTests/LocationServic
     }
 ```
 - [ ] **Step 7: Run test to verify it fails**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/LocationServiceTests/mapsCLLocationFieldsAndSessionTime`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/LocationServiceTests/mapsCLLocationFieldsAndSessionTime`
 Expected: FAIL — build error: cannot find `makeGPSSample` in scope.
 - [ ] **Step 8: Write minimal implementation** (append the mapping to `lapCoachAi/Services/LocationService.swift`)
 ```swift
@@ -3431,7 +3431,7 @@ func makeGPSSample(from location: CLLocation,
 }
 ```
 - [ ] **Step 9: Run test to verify it passes**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/LocationServiceTests/mapsCLLocationFieldsAndSessionTime`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/LocationServiceTests/mapsCLLocationFieldsAndSessionTime`
 Expected: PASS
 - [ ] **Step 10: Commit**
 ```bash
@@ -3527,7 +3527,7 @@ final class LocationService: NSObject, LocationSampleSource, CLLocationManagerDe
 }
 ```
 - [ ] **Step 12: Build to verify it compiles**
-Run: `xcodebuild build -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16'`
+Run: `xcodebuild build -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17'`
 Expected: BUILD SUCCEEDED (nothing references `LocationService` yet — it is wired in Task 12; the two pure-function tests stay green).
 - [ ] **Step 13: Commit**
 ```bash
@@ -3637,7 +3637,7 @@ import Foundation
 }
 ```
 - [ ] **Step 2: Run test to verify it fails**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/MotionServiceTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/MotionServiceTests`
 Expected: FAIL — build error: cannot find `computeQuality` in scope (function not yet defined).
 - [ ] **Step 3: Write minimal implementation** (create the file with the clip constant + pure quality math)
 ```swift
@@ -3699,7 +3699,7 @@ func computeQuality(samples: [MotionSample], backgrounded: Bool, thermal: UInt8)
 }
 ```
 - [ ] **Step 4: Run test to verify it passes**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/MotionServiceTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/MotionServiceTests`
 Expected: PASS (all five quality tests green)
 - [ ] **Step 5: Commit**
 ```bash
@@ -3825,7 +3825,7 @@ final class MotionService {
 }
 ```
 - [ ] **Step 7: Build to verify it compiles**
-Run: `xcodebuild build -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16'`
+Run: `xcodebuild build -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17'`
 Expected: BUILD SUCCEEDED (nothing references `MotionService` yet — it is wired in Task 12; the five quality tests stay green).
 - [ ] **Step 8: Commit**
 ```bash
@@ -4016,7 +4016,7 @@ struct SessionStoreTests {
 }
 ```
 - [ ] **Step 2: Run tests to verify they fail**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/SessionStoreTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/SessionStoreTests`
 Expected: FAIL — does not compile: `SessionStore`, `RecoverableSession`, and `SessionSnapshot` are not defined.
 - [ ] **Step 3: Write minimal implementation**
 ```swift
@@ -4199,7 +4199,7 @@ actor SessionStore {
 }
 ```
 - [ ] **Step 4: Run tests to verify they pass**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/SessionStoreTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/SessionStoreTests`
 Expected: PASS — all four tests green (out-lap and partial excluded from best; recoverable finds the un-finalized session; orphan cleanup deletes only the old unknown `.lct`).
 - [ ] **Step 5: Commit**
 ```bash
@@ -4434,7 +4434,7 @@ struct RecordingCoordinatorTests {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/RecordingCoordinatorTests/detectsOutLapAndLapsFiringDelegate`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/RecordingCoordinatorTests/detectsOutLapAndLapsFiringDelegate`
 Expected: FAIL — build error: `cannot find 'RecordingCoordinator' in scope` and `cannot find type 'RecordingCoordinatorDelegate'` (type not defined yet).
 
 - [ ] **Step 3: Write minimal implementation**
@@ -4756,7 +4756,7 @@ final class RecordingCoordinator {
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/RecordingCoordinatorTests/detectsOutLapAndLapsFiringDelegate`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/RecordingCoordinatorTests/detectsOutLapAndLapsFiringDelegate`
 Expected: PASS — the out-lap boundary + laps 1/2/3 fire delegate callbacks and the out-lap + 3 complete lap rows land in `SessionStore`.
 
 - [ ] **Step 5: Commit**
@@ -4766,7 +4766,7 @@ git add lapCoachAi/Recording/RecordingCoordinator.swift lapCoachAiTests/Recordin
 
 - [ ] **Step 6: Run partial-finalize test to verify it fails**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/RecordingCoordinatorTests/stopFinalizesPartialLapAndSession`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/RecordingCoordinatorTests/stopFinalizesPartialLapAndSession`
 Expected: FAIL — no `isComplete == false` partial row exists and `session.state` is still `"recording"` (Step-3 `stop()` neither writes the in-progress partial lap nor calls `finalizeSession`).
 
 - [ ] **Step 7: Add finalize + cancel-delete (replace `stop()` and `cancel()`)**
@@ -4848,7 +4848,7 @@ In `lapCoachAi/Recording/RecordingCoordinator.swift`, replace the Step-3 `stop()
 
 - [ ] **Step 8: Run finalize + cancel tests to verify they pass**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/RecordingCoordinatorTests/stopFinalizesPartialLapAndSession -only-testing:lapCoachAiTests/RecordingCoordinatorTests/cancelAbortsAndDeletesFile`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/RecordingCoordinatorTests/stopFinalizesPartialLapAndSession -only-testing:lapCoachAiTests/RecordingCoordinatorTests/cancelAbortsAndDeletesFile`
 Expected: PASS — `stop()` writes the incomplete partial lap and finalizes the session (`state == "complete"`, `totalLaps == 3`, `bestLapTime > 0`); `cancel()` aborts and removes the `.lct` file, finalizes nothing, and leaves the row `"recording"`.
 
 - [ ] **Step 9: Commit**
@@ -4959,7 +4959,7 @@ import Testing
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/SessionRecoveryTests/assembleLapsMapsCrossingsToLaps`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/SessionRecoveryTests/assembleLapsMapsCrossingsToLaps`
 Expected: FAIL — `SessionRecoveryService` and `RebuiltLap` are not defined (compile error).
 
 - [ ] **Step 3: Write minimal implementation (pure assembly)**
@@ -5035,7 +5035,7 @@ final class SessionRecoveryService {
 ```
 
 - [ ] **Step 4: Run test to verify it passes**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/SessionRecoveryTests/assembleLapsMapsCrossingsToLaps`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/SessionRecoveryTests/assembleLapsMapsCrossingsToLaps`
 Expected: PASS
 
 - [ ] **Step 5: Commit**
@@ -5262,7 +5262,7 @@ private func makeLoopStream() -> [GPSSample] {
 ```
 
 - [ ] **Step 7: Run test to verify it fails**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/SessionRecoveryTests/recoveryRebuildsLapsAndMarksRecovered`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/SessionRecoveryTests/recoveryRebuildsLapsAndMarksRecovered`
 Expected: FAIL — `SessionRecoveryService` has no `init(sessionStore:trackStore:telemetryDirectory:)`, `recover()`, or `rebuildLaps(from:gate:)` (compile error).
 
 - [ ] **Step 8: Write minimal implementation (replay + orchestration)**
@@ -5461,7 +5461,7 @@ final class SessionRecoveryService {
 ```
 
 - [ ] **Step 9: Run test to verify it passes**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/SessionRecoveryTests/recoveryRebuildsLapsAndMarksRecovered`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/SessionRecoveryTests/recoveryRebuildsLapsAndMarksRecovered`
 Expected: PASS — recovery reads the partial `.lct`, replays the engine over `allGPS()`, writes 4 `LapData` rows (out-lap + 2 complete laps + 1 partial) identical to the reference `rebuildLaps`, and the row is `state == "recovered"` with `totalLaps == 2`.
 
 - [ ] **Step 10: Commit**
@@ -5574,7 +5574,7 @@ import CoreLocation
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/SessionViewModelTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/SessionViewModelTests`
 Expected: FAIL — compile error: `value of type 'SessionViewModel' has no member 'recordingDidCompleteLap'` / `'recordingLiveDidUpdate'` (the current view model does not conform to `RecordingCoordinatorDelegate`).
 
 - [ ] **Step 3: Write minimal implementation**
@@ -5993,11 +5993,11 @@ with:
 (The START button already calls `sessionViewModel.startSession(for: track)` with `track = sessionViewModel.selectedTrack` — now a `TrackModel` — so it needs no change; and the bottom `#Preview` `.environmentObject(SessionViewModel())` still resolves against the parameterless init.)
 
 - [ ] **Step 4: Run test to verify it passes**
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/SessionViewModelTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/SessionViewModelTests`
 Expected: PASS — all four `@Test`s green (delegate callbacks mirror into `totalLaps`/`bestLapTime`/`lastLapTime`, live update mirrors and `deltaVsBest` computes, state/error mirror, delta is 0 without a best).
 
 - [ ] **Step 5: Build the whole app to confirm the retyped views compile**
-Run: `xcodebuild build -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16'`
+Run: `xcodebuild build -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17'`
 Expected: BUILD SUCCEEDED — verifies `RecordSessionView.swift` compiles against `selectedTrack: TrackModel?` / `startSession(for: TrackModel)` / `availableTracks`, `GPSService.swift` is gone with no dangling references, and `HomeView`/`LeaderboardView` (which bind only to the unchanged `LapSession` `@Query` surface) are unaffected.
 
 - [ ] **Step 6: Commit**
@@ -6076,7 +6076,7 @@ import CoreLocation
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/RecordingUIHelpersTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/RecordingUIHelpersTests`
 Expected: FAIL — test target fails to compile: `cannot find 'shouldDimLiveMap' in scope` and `cannot find 'displayCoordinate' in scope` (the helpers do not exist yet).
 
 - [ ] **Step 3: Write minimal implementation**
@@ -6161,7 +6161,7 @@ rm -f lapCoachAi/Views/LiveRecordingView.swift
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/RecordingUIHelpersTests`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/RecordingUIHelpersTests`
 Expected: PASS. The `xcodebuild test` build also compiles the whole app target, proving `HomeView` still resolves `StatCard` (now in `Components/StatCard.swift`) and that deleting `LiveRecordingView.swift` broke nothing.
 
 - [ ] **Step 5: Commit**
@@ -6779,7 +6779,7 @@ struct MapAnnotationItem: Identifiable {
 
 - [ ] **Step 7: Build to verify it compiles**
 
-Run: `xcodebuild build -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16'`
+Run: `xcodebuild build -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17'`
 Expected: BUILD SUCCEEDED. This is the "test" for the pure-view wiring: the whole app compiles with the `TrackModel`-based picker, `TrackStore.allTracks()`, idle-timer toggling, and the thermal observer. (Pre-existing `Map(coordinateRegion:)` / `MapAnnotation` / `NavigationLink(isActive:)` deprecation warnings are unchanged and non-fatal.)
 
 - [ ] **Step 8: Commit**
@@ -6842,7 +6842,7 @@ extension Track {
 
 - [ ] **Step 10: Build to verify it passes, then commit**
 
-Run: `xcodebuild build -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16'`
+Run: `xcodebuild build -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17'`
 Expected: BUILD SUCCEEDED — the `Track` value type is gone and nothing references it.
 
 ```bash
@@ -6928,7 +6928,7 @@ struct SessionStoreDeleteTests {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/SessionStoreDeleteTests/deleteRemovesSessionAndLaps`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/SessionStoreDeleteTests/deleteRemovesSessionAndLaps`
 Expected: FAIL — `SessionStore` has no `deleteSession(id:)` (compile error).
 
 - [ ] **Step 3: Add `deleteSession` to `SessionStore`**
@@ -6946,7 +6946,7 @@ Add this method inside `SessionStore` (it runs on the actor's `modelContext`; th
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:lapCoachAiTests/SessionStoreDeleteTests/deleteRemovesSessionAndLaps`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:lapCoachAiTests/SessionStoreDeleteTests/deleteRemovesSessionAndLaps`
 Expected: PASS
 
 - [ ] **Step 5: Wire `cancel()` to delete the row, and commit**
@@ -7091,7 +7091,7 @@ git add lapCoachAi/Recording/RecordingCoordinator.swift lapCoachAi/Telemetry/Tel
 
 - [ ] **Step 14: Full suite + device checklist**
 
-Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 16'`
+Run: `xcodebuild test -scheme lapCoachAi -destination 'platform=iOS Simulator,name=iPhone 17'`
 Expected: PASS (whole app builds; all unit suites green).
 Device checklist (append to the manual checks from Tasks 9/10/15): (a) deny location → recording is blocked with the Settings button; (b) lock the screen mid-session → recording continues and a `.background` then `.foreground` event bracket the locked window in the `.lct`; (c) force-quit mid-recording → next launch rebuilds the laps (recovery) and no completed session's `.lct` is deleted; (d) cancel a session → it does not appear in history.
 
