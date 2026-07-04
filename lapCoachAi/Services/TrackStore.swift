@@ -96,3 +96,44 @@ final class TrackStore {
         do { try context.save() } catch { print("TrackStore: calibrate save failed - \(error)") }
     }
 }
+
+// MARK: - Sector gates (SP2)
+
+extension TrackStore {
+
+    /// The two persisted sector-boundary lines for a track — `kind == 1` gates at `orderIndex` 1
+    /// (sector-1 boundary → `s1`) and 2 (sector-2 boundary → `s2`). Returns `nil` unless both are present,
+    /// so callers can fall back to ephemeral gates derived from the reference lap.
+    func sectorGates(for trackId: UUID) -> (s1: GateLine, s2: GateLine)? {
+        guard let track = track(with: trackId) else { return nil }
+        let sectors = track.gates.filter { $0.kind == 1 }
+        guard let a = sectors.first(where: { $0.orderIndex == 1 }),
+              let b = sectors.first(where: { $0.orderIndex == 2 }) else { return nil }
+        return (GateLine(aLat: a.aLat, aLon: a.aLon, bLat: a.bLat, bLon: a.bLon, expectedBearing: a.expectedBearing),
+                GateLine(aLat: b.aLat, aLon: b.aLon, bLat: b.bLat, bLon: b.bLon, expectedBearing: b.expectedBearing))
+    }
+
+    /// Derives sector gates from `referenceLap` via `SectorGating` and persists them as two `kind == 1`
+    /// `TrackGate` rows (orderIndex 1 and 2) on the track. No-op if the track is unknown, sector gates already
+    /// exist (idempotent), or the reference geometry is degenerate (`SectorGating` returns `nil`). Persistence
+    /// is a consistency optimization, never a prerequisite for the visualization.
+    func ensureSectorGates(trackId: UUID, from referenceLap: [GPSSample]) {
+        guard let track = track(with: trackId) else { return }
+        guard !track.gates.contains(where: { $0.kind == 1 }) else { return }
+        guard let gates = SectorGating.sectorGates(referenceLap: referenceLap) else { return }
+
+        let s1 = TrackGate(kind: 1, orderIndex: 1,
+                           aLat: gates.s1.aLat, aLon: gates.s1.aLon,
+                           bLat: gates.s1.bLat, bLon: gates.s1.bLon,
+                           expectedBearing: gates.s1.expectedBearing,
+                           needsCalibration: false)
+        let s2 = TrackGate(kind: 1, orderIndex: 2,
+                           aLat: gates.s2.aLat, aLon: gates.s2.aLon,
+                           bLat: gates.s2.bLat, bLon: gates.s2.bLon,
+                           expectedBearing: gates.s2.expectedBearing,
+                           needsCalibration: false)
+        track.gates.append(s1)   // cascade relationship inserts each gate with the track
+        track.gates.append(s2)
+        do { try context.save() } catch { print("TrackStore: ensureSectorGates save failed - \(error)") }
+    }
+}
