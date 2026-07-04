@@ -68,4 +68,22 @@ struct TelemetryWriterTests {
         await writer.abort()
         #expect(!FileManager.default.fileExists(atPath: url.path))
     }
+
+    @Test func abortAfterFinalizeDoesNotDeleteFile() async throws {
+        let (dir, url) = tempURL()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let writer = try TelemetryWriter(fileURL: url,
+                                         header: TelemetryHeader(formatVersion: 1, sessionUUID: UUID(),
+                                                                 anchorWallEpoch: 0, anchorUptime: 0))
+        await writer.appendGPS(GPSSample(t: 0, latitude: 1, longitude: 2, altitude: 0, speed: 0,
+                                         speedAccuracy: 0, course: 0, courseAccuracy: 0,
+                                         horizontalAccuracy: 5, verticalAccuracy: 5))
+        _ = try await writer.finalize()
+        #expect(FileManager.default.fileExists(atPath: url.path))
+
+        // A caller's error-cleanup path calling abort() AFTER finalize() already
+        // succeeded must not delete the fully-written, valid session file.
+        await writer.abort()
+        #expect(FileManager.default.fileExists(atPath: url.path))
+    }
 }

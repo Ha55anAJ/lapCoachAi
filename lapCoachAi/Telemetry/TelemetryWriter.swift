@@ -32,11 +32,13 @@ actor TelemetryWriter {
     }
 
     func appendGPS(_ s: GPSSample) {
+        guard !closed else { return }
         gpsBuffer.append(s)
         if gpsBuffer.count >= gpsFlushThreshold { writeGPSChunk() }
     }
 
     func appendMotionBatch(_ samples: [MotionSample], quality: QualityRecord) {
+        guard !closed else { return }
         writeGPSChunk()   // tie GPS flush cadence to motion batch arrival (~1-2 Hz)
         if !samples.isEmpty {
             write(TelemetryFormat.motionChunk(samples))
@@ -46,20 +48,28 @@ actor TelemetryWriter {
     }
 
     func appendEvent(_ e: TelemetryEvent) {
+        guard !closed else { return }
         writeGPSChunk()   // keep events ordered after the GPS that preceded them
         write(TelemetryFormat.eventChunk([e]))
     }
 
     func appendReanchor(_ r: ReanchorRecord) {
+        guard !closed else { return }
         write(TelemetryFormat.reanchorChunk([r]))
     }
 
     func flush() throws {
+        guard !closed else { return }
         writeGPSChunk()
         try handle.synchronize()
     }
 
     func finalize() throws -> (gpsCount: Int, motionCount: Int) {
+        // Already finalized (or aborted): no handle to touch. Return the counts
+        // as they stood at the last successful finalize/abort — (0, 0) is only
+        // reachable if nothing was ever counted, since a real finalize always
+        // returns its true counts before setting `closed`.
+        guard !closed else { return (gpsCount, motionCount) }
         writeGPSChunk()
         try handle.synchronize()
         try? handle.close()
@@ -68,6 +78,7 @@ actor TelemetryWriter {
     }
 
     func abort() {
+        guard !closed else { return }
         try? handle.close()
         closed = true
         try? FileManager.default.removeItem(at: fileURL)
