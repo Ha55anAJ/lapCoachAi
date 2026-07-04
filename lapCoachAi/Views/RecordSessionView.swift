@@ -42,10 +42,10 @@ struct RecordSessionView: View {
                             
                             // Mini map preview
                             Map(coordinateRegion: .constant(MKCoordinateRegion(
-                                center: track.startCoordinate,
+                                center: track.displayCoordinate,
                                 span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
                             )), annotationItems: [track]) { track in
-                                MapAnnotation(coordinate: track.startCoordinate) {
+                                MapAnnotation(coordinate: track.displayCoordinate) {
                                     VStack {
                                         Image(systemName: "flag.checkered.2.crossed")
                                             .font(.title2)
@@ -74,7 +74,7 @@ struct RecordSessionView: View {
                                 
                                 HStack {
                                     Label("Finish Line", systemImage: "flag.checkered")
-                                    Text("±\(Int(track.finishLineRadius))m radius")
+                                    Text("Start / finish gate")
                                 }
                                 .font(.caption)
                                 .foregroundColor(.gray)
@@ -188,8 +188,8 @@ struct TrackSelectionSheet: View {
     @EnvironmentObject private var sessionViewModel: SessionViewModel
     @Environment(\.dismiss) private var dismiss
     
-    @State private var selectedTrack: Track?
-    
+    @State private var selectedTrack: TrackModel?
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -197,7 +197,7 @@ struct TrackSelectionSheet: View {
                 
                 ScrollView {
                     VStack(spacing: 16) {
-                        ForEach(Track.sampleTracks) { track in
+                        ForEach(sessionViewModel.availableTracks) { track in
                             TrackRowView(
                                 track: track,
                                 isSelected: selectedTrack?.id == track.id
@@ -212,6 +212,7 @@ struct TrackSelectionSheet: View {
             }
             .navigationTitle("Select Track")
             .navigationBarTitleDisplayMode(.inline)
+            .task { sessionViewModel.loadTracks() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
@@ -232,7 +233,7 @@ struct TrackSelectionSheet: View {
 }
 
 struct TrackRowView: View {
-    let track: Track
+    let track: TrackModel
     let isSelected: Bool
     
     var body: some View {
@@ -247,7 +248,7 @@ struct TrackRowView: View {
                     .font(.headline)
                     .foregroundColor(.white)
                 
-                Text("Finish radius: \(Int(track.finishLineRadius))m")
+                Text("Start / finish gate")
                     .font(.caption)
                     .foregroundColor(.gray)
             }
@@ -428,7 +429,7 @@ struct LiveTelemetryView: View {
                             region: $region,
                             coordinates: sessionViewModel.lapCoordinates,
                             currentLocation: sessionViewModel.currentLocation,
-                            startLocation: sessionViewModel.selectedTrack?.startLocation
+                            startLocation: sessionViewModel.selectedTrack.flatMap { $0.displayLocation }
                         )
                         .cornerRadius(12)
                         .padding(8)
@@ -453,7 +454,7 @@ struct LiveTelemetryView: View {
         }
         .onAppear {
             if let track = sessionViewModel.selectedTrack {
-                region.center = track.startCoordinate
+                region.center = track.displayCoordinate
             }
         }
         .onChange(of: sessionViewModel.currentLocation) { _, newLocation in
