@@ -54,3 +54,119 @@ func computeQuality(samples: [MotionSample], backgrounded: Bool, thermal: UInt8)
         thermalState: thermal
     )
 }
+
+/// Runs `CMMotionManager` DeviceMotion at 100 Hz on a dedicated serial queue (never
+/// main), buffering samples and emitting ~1 Hz batches each with one quality record.
+/// Stores raw device-frame values under reference frame `.xArbitraryZVertical` (no
+/// magnetometer); orientation is resolved offline (spec §6.3). No 2nd IMU is in
+/// scope, so this is a concrete class, not a protocol. `onBatch` fires on the motion
+/// queue — the coordinator forwards to the writer actor and hops to main for the UI.
+final class MotionService {
+    var onBatch: (([MotionSample], QualityRecord) -> Void)?
+
+    private let motionManager = CMMotionManager()
+    private let queue: OperationQueue
+    private var clock: ClockSync?
+    private var buffer: [MotionSample] = []
+    private var lastFlushT: SessionTime = 0
+    private let flushInterval: SessionTime = 1.0
+
+    private let backgroundLock = NSLock()
+    private var backgroundedFlag = false
+    private var lifecycleObservers: [NSObjectProtocol] = []
+
+    init() {
+        queue = OperationQueue()
+        queue.name = "MesanTechnologies.lapCoachAi.motion"
+        queue.maxConcurrentOperationCount = 1   // serial; never main
+        queue.qualityOfService = .userInitiated
+        motionManager.deviceMotionUpdateInterval = 0.01   // 100 Hz
+
+        let center = NotificationCenter.default
+        lifecycleObservers.append(center.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.setBackgrounded(true) })
+        lifecycleObservers.append(center.addObserver(
+            forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.setBackgrounded(false) })
+    }
+
+    deinit {
+        let center = NotificationCenter.default
+        for observer in lifecycleObservers { center.removeObserver(observer) }
+    }
+
+    var isAvailable: Bool { motionManager.isDeviceMotionAvailable }
+
+    func start(clock: ClockSync) {
+        guard motionManager.isDeviceMotionAvailable else {
+            print("[MotionService] DeviceMotion unavailable; recording GPS-only.")
+            return
+        }
+        self.clock = clock
+        buffer.removeAll(keepingCapacity: true)
+        lastFlushT = 0
+        motionManager.startDeviceMotionUpdates(using: .xArbitraryZVertical, to: queue) { [weak self] motion, error in
+            guard let self else { return }
+            if let error {
+                print("[MotionService] Motion error: \(error.localizedDescription)")
+                return
+            }
+            guard let motion, let clock = self.clock else { return }
+            // CMDeviceMotion.timestamp is uptime-domain (spec §6.2).
+            let t = clock.sessionTimeForMotion(motionTimestamp: motion.timestamp)
+            let sample = MotionSample(
+                t: t,
+                userAccel: SIMD3<Float>(Float(motion.userAcceleration.x),
+                                        Float(motion.userAcceleration.y),
+                                        Float(motion.userAcceleration.z)),
+                rotationRate: SIMD3<Float>(Float(motion.rotationRate.x),
+                                           Float(motion.rotationRate.y),
+                                           Float(motion.rotationRate.z)),
+                attitude: SIMD4<Float>(Float(motion.attitude.quaternion.w),
+                                       Float(motion.attitude.quaternion.x),
+                                       Float(motion.attitude.quaternion.y),
+                                       Float(motion.attitude.quaternion.z))
+            )
+            self.buffer.append(sample)
+            if t - self.lastFlushT >= self.flushInterval {
+                self.flush(currentT: t)
+            }
+        }
+    }
+
+    func stop() {
+        motionManager.stopDeviceMotionUpdates()
+        // Flush the tail on the same serial queue so it can't race an in-flight update.
+        queue.addOperation { [weak self] in
+            guard let self else { return }
+            self.flush(currentT: self.buffer.last?.t ?? self.lastFlushT)
+            self.clock = nil
+        }
+    }
+
+    private func flush(currentT: SessionTime) {
+        guard !buffer.isEmpty else { return }
+        let batch = buffer
+        buffer.removeAll(keepingCapacity: true)
+        lastFlushT = currentT
+        let quality = computeQuality(
+            samples: batch,
+            backgrounded: currentBackgrounded(),
+            thermal: UInt8(clamping: ProcessInfo.processInfo.thermalState.rawValue)
+        )
+        onBatch?(batch, quality)
+    }
+
+    private func setBackgrounded(_ value: Bool) {
+        backgroundLock.lock()
+        backgroundedFlag = value
+        backgroundLock.unlock()
+    }
+
+    private func currentBackgrounded() -> Bool {
+        backgroundLock.lock()
+        defer { backgroundLock.unlock() }
+        return backgroundedFlag
+    }
+}
