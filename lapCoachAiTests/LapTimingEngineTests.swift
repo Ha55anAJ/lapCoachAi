@@ -206,4 +206,43 @@ private func startFinishGate() -> GateLine {
         #expect(abs(crossings[0].sessionTime - 5.0) < 0.05)
         #expect(engine.currentLapNumber == 1)   // only the out-lap has closed
     }
+
+    // (7) After degradedAfter seconds with no crossing, the accuracy gate widens to
+    //     degradedThreshold; an 18 m crossing rejected early is then accepted.
+    @Test func degradedFallbackEngagesAfter180sAndDetectsAt18m() throws {
+        var engine = LapTimingEngine(gate: startFinishGate(),
+                                     minLapTime: 10, minLapDistance: 100,
+                                     accuracyThreshold: 15, degradedAfter: 180, degradedThreshold: 20)
+
+        // Phase 1: an 18 m crossing before 180 s is rejected on the tight 15 m gate.
+        let early: [GPSSample] = [
+            fix(t: 2,    e: 0, n: -20, hAcc: 18),
+            fix(t: 29.5, e: 0, n:  -5, hAcc: 18),
+            fix(t: 30.5, e: 0, n:   5, hAcc: 18)   // geometric crossing, but 18 > 15 → rejected
+        ]
+        var crossings: [LapCrossing] = []
+        for f in early { if let c = engine.ingest(f) { crossings.append(c) } }
+        #expect(crossings.isEmpty)
+        #expect(engine.isDegraded == false)
+
+        // Phase 2: no crossing for > 180 s widens the gate; the 18 m crossing is accepted.
+        let late: [GPSSample] = [
+            fix(t: 60,    e:  0, n: 100, hAcc: 18),
+            fix(t: 120,   e:  0, n: 100, hAcc: 18),
+            fix(t: 180,   e:  0, n: 100, hAcc: 18),
+            fix(t: 181,   e: 60, n: 100, hAcc: 18),
+            fix(t: 182,   e: 60, n: -20, hAcc: 18),   // fix.t − firstFixT = 180 → latch engages
+            fix(t: 183,   e:  0, n: -20, hAcc: 18),
+            fix(t: 189.5, e:  0, n:  -5, hAcc: 18),
+            fix(t: 190.5, e:  0, n:   5, hAcc: 18)     // northbound crossing at t = 190.0
+        ]
+        for f in late { if let c = engine.ingest(f) { crossings.append(c) } }
+
+        #expect(engine.isDegraded == true)
+        #expect(crossings.count == 1)
+        let c = try #require(crossings.first)
+        #expect(c.lapNumber == 0)
+        #expect(c.isOutLap == true)
+        #expect(abs(c.sessionTime - 190.0) < 0.05)
+    }
 }

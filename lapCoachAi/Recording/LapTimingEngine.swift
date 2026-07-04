@@ -46,14 +46,16 @@ struct LapTimingEngine {
 
     // Mutable state
     private var prevFix: GPSSample?
+    private var firstFixT: SessionTime?
     private var lastCrossingT: SessionTime?
     private var distanceSinceCrossing: Double = 0
     private var crossingCount: Int = 0
+    private var degradedEngaged: Bool = false
 
     // Read-only state
     var isArmed: Bool { crossingCount == 0 }
     var currentLapNumber: Int { crossingCount }
-    var isDegraded: Bool { false }
+    var isDegraded: Bool { degradedEngaged }
 
     init(gate: GateLine,
          minLapTime: TimeInterval = 10,
@@ -82,6 +84,16 @@ struct LapTimingEngine {
 
     /// Feed each structurally-valid fix in time order. Returns a crossing when one is accepted.
     mutating func ingest(_ fix: GPSSample) -> LapCrossing? {
+        if firstFixT == nil { firstFixT = fix.t }
+
+        // Degraded latch (§6.1): once degradedAfter seconds pass with no crossing since the
+        // reference (last crossing, or the first fix), widen the accuracy gate and stay widened.
+        let reference = lastCrossingT ?? firstFixT ?? fix.t
+        if !degradedEngaged, fix.t - reference >= degradedAfter {
+            degradedEngaged = true
+        }
+        let threshold = degradedEngaged ? degradedThreshold : accuracyThreshold
+
         guard let prev = prevFix else {
             prevFix = fix
             return nil
@@ -102,9 +114,9 @@ struct LapTimingEngine {
             return nil
         }
 
-        // Acceptance gates (§6.1): accuracy, speed, direction, debounce.
-        let accOK = prev.horizontalAccuracy > 0 && prev.horizontalAccuracy <= accuracyThreshold
-            && fix.horizontalAccuracy > 0 && fix.horizontalAccuracy <= accuracyThreshold
+        // Acceptance gates (§6.1): accuracy (possibly widened), speed, direction, debounce.
+        let accOK = prev.horizontalAccuracy > 0 && prev.horizontalAccuracy <= threshold
+            && fix.horizontalAccuracy > 0 && fix.horizontalAccuracy <= threshold
         let speedOK = (segLen / dt) > minCrossingSpeed
         let moveBearing = bearing(east: segDx, north: segDy)
         let dirOK = angularDifference(moveBearing, gate.expectedBearing) <= maxBearingDelta
