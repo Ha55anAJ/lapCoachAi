@@ -66,4 +66,29 @@ import CoreLocation
         #expect(sample.horizontalAccuracy == 5.0)
         #expect(sample.verticalAccuracy == 8.0)
     }
+
+    @MainActor
+    @Test func dropsStaleFixesOlderThan1_5s() {
+        let service = LocationService()
+        service.start(clock: ClockSync(anchorWallEpoch: 0, anchorUptime: 0))
+        var emitted: [GPSSample] = []
+        service.onSample = { emitted.append($0) }
+
+        let manager = CLLocationManager()
+        let now = Date()
+        let stale = CLLocation(
+            coordinate: CLLocationCoordinate2D(latitude: 1, longitude: 1),
+            altitude: 0, horizontalAccuracy: 5, verticalAccuracy: 5,
+            course: 0, courseAccuracy: 1, speed: 10, speedAccuracy: 1,
+            timestamp: now.addingTimeInterval(-5))
+        let fresh = CLLocation(
+            coordinate: CLLocationCoordinate2D(latitude: 2, longitude: 2),
+            altitude: 0, horizontalAccuracy: 5, verticalAccuracy: 5,
+            course: 0, courseAccuracy: 1, speed: 10, speedAccuracy: 1,
+            timestamp: now)
+
+        service.locationManager(manager, didUpdateLocations: [stale, fresh])
+        #expect(emitted.count == 1)
+        #expect(emitted.first?.latitude == 2)
+    }
 }

@@ -18,6 +18,9 @@ func shouldDimLiveMap(for state: ProcessInfo.ThermalState) -> Bool {
     }
 }
 
+/// True only at .critical — surface a visible warning, not just map dimming.
+func shouldWarnUser(for state: ProcessInfo.ThermalState) -> Bool { state == .critical }
+
 /// The coordinate used to center a track's preview / start marker in the UI.
 /// Derived from the seeded legacy start point (spec §5.1); nil until a track has one.
 func displayCoordinate(for track: TrackModel) -> CLLocationCoordinate2D? {

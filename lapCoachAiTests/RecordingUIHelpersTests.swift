@@ -19,6 +19,13 @@ import CoreLocation
         #expect(shouldDimLiveMap(for: .fair) == false)
     }
 
+    @Test func warnsOnlyAtCritical() {
+        #expect(shouldWarnUser(for: .critical) == true)
+        #expect(shouldWarnUser(for: .serious) == false)
+        #expect(shouldWarnUser(for: .fair) == false)
+        #expect(shouldWarnUser(for: .nominal) == false)
+    }
+
     @MainActor
     @Test func displayCoordinateUsesLegacyStartPoint() throws {
         let track = TrackModel(name: "ProKart Karachi",

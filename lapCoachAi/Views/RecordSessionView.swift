@@ -170,6 +170,20 @@ struct RecordSessionView: View {
                             .font(.caption2)
                             .foregroundColor(.gray)
                             .multilineTextAlignment(.center)
+
+                        if let error = sessionViewModel.errorMessage {
+                            Text(error)
+                                .font(.caption)
+                                .foregroundColor(.red)
+                                .multilineTextAlignment(.center)
+                            Button("Open Settings") {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                            .font(.caption.bold())
+                            .foregroundColor(.orange)
+                        }
                     }
                     .padding(.horizontal)
                 }
@@ -298,6 +312,7 @@ struct LiveTelemetryView: View {
 
     @State private var showSaveAlert = false
     @State private var dimLiveMap = false
+    @State private var showThermalWarning = false
     @State private var region = MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 37.3352, longitude: -122.0096),
         span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
@@ -477,6 +492,18 @@ struct LiveTelemetryView: View {
         }
         .navigationBarHidden(true)
         .statusBar(hidden: true)
+        .overlay(alignment: .top) {
+            if showThermalWarning {
+                Text("Phone is overheating — recording continues, but move it out of direct sun")
+                    .font(.caption.bold())
+                    .foregroundColor(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(10)
+                    .background(Color.orange.opacity(0.9))
+                    .cornerRadius(10)
+                    .padding(.top, 8)
+            }
+        }
         .alert("Save Session?", isPresented: $showSaveAlert) {
             Button("Cancel", role: .cancel) { }
             Button("Save") {
@@ -491,6 +518,7 @@ struct LiveTelemetryView: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             dimLiveMap = shouldDimLiveMap(for: ProcessInfo.processInfo.thermalState)
+            showThermalWarning = shouldWarnUser(for: ProcessInfo.processInfo.thermalState)
             if let track = sessionViewModel.selectedTrack,
                let coordinate = displayCoordinate(for: track) {
                 region.center = coordinate
@@ -501,6 +529,7 @@ struct LiveTelemetryView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)) { _ in
             dimLiveMap = shouldDimLiveMap(for: ProcessInfo.processInfo.thermalState)
+            showThermalWarning = shouldWarnUser(for: ProcessInfo.processInfo.thermalState)
         }
         .onChange(of: sessionViewModel.currentLocation) { _, newLocation in
             guard !dimLiveMap, let location = newLocation else { return }

@@ -8,6 +8,7 @@
 import Foundation
 import CoreLocation
 import SwiftData
+import UIKit
 
 @MainActor
 protocol RecordingCoordinatorDelegate: AnyObject {
@@ -29,7 +30,7 @@ final class RecordingCoordinator {
     private let motion: MotionService
     private let sessionStore: SessionStore
     private let trackStore: TrackStore
-    private let now: () -> (wall: Double, uptime: Double)
+    private let now: @Sendable () -> (wall: Double, uptime: Double)
 
     private var clock: ClockSync?
     private var writer: TelemetryWriter?
@@ -44,13 +45,15 @@ final class RecordingCoordinator {
     private var bestLapTime: TimeInterval = 0
     private var lastLapTime: TimeInterval = 0
     private var completedLaps: Int = 0
+    private var worstThermalState: Int = 0     // 0 == .nominal
+    private var lifecycleObservers: [NSObjectProtocol] = []
 
     // Single serial chain => ordered, drainable persistence across the writer + store actors.
     private var ioChain: Task<Void, Never> = Task {}
     private var reanchorTask: Task<Void, Never>?
 
     init(location: LocationSampleSource, motion: MotionService, sessionStore: SessionStore,
-         trackStore: TrackStore, now: @escaping () -> (wall: Double, uptime: Double)) {
+         trackStore: TrackStore, now: @escaping @Sendable () -> (wall: Double, uptime: Double)) {
         self.location = location
         self.motion = motion
         self.sessionStore = sessionStore
@@ -64,6 +67,12 @@ final class RecordingCoordinator {
 
     func start(track: TrackModel, userId: String?) {
         guard phase == .idle else { return }
+
+        let status = location.authorizationStatus
+        if status == .denied || status == .restricted {
+            delegate?.recordingDidError("Location access is off. LapCoach needs GPS to record a session — turn it on in Settings.")
+            return
+        }
 
         let id = UUID()
         let c = ClockSync.start(now: now)
@@ -110,6 +119,7 @@ final class RecordingCoordinator {
         location.start(clock: c)
         motion.start(clock: c)
         startReanchorLoop(clock: c)
+        startLifecycleObservers()
 
         phase = .armed
         delegate?.recordingStateDidChange(isRecording: true)
@@ -122,6 +132,7 @@ final class RecordingCoordinator {
         reanchorTask?.cancel()
         await reanchorTask?.value
         reanchorTask = nil
+        stopLifecycleObservers()
         location.stop()
         motion.stop()
 
@@ -150,11 +161,11 @@ final class RecordingCoordinator {
             _ = try? await w?.finalize()
         }
 
-        let best = bestLapTime, total = completedLaps
+        let best = bestLapTime, total = completedLaps, worst = worstThermalState
         if let sid {
             enqueueIO {
                 try? await store.finalizeSession(sessionId: sid, totalLaps: total,
-                                                 bestLapTime: best, worstThermalState: 0)
+                                                 bestLapTime: best, worstThermalState: worst)
             }
         }
 
@@ -170,6 +181,7 @@ final class RecordingCoordinator {
         reanchorTask?.cancel()
         await reanchorTask?.value
         reanchorTask = nil
+        stopLifecycleObservers()
         location.stop()
         motion.stop()
 
@@ -285,6 +297,34 @@ final class RecordingCoordinator {
         enqueueIO { await w?.appendEvent(event) }
     }
 
+    // MARK: - App lifecycle (background/foreground events)
+
+    private func startLifecycleObservers() {
+        let nc = NotificationCenter.default
+        let bg = nc.addObserver(forName: UIApplication.didEnterBackgroundNotification,
+                                object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.emitLifecycle(.background) }
+        }
+        let fg = nc.addObserver(forName: UIApplication.willEnterForegroundNotification,
+                                object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.emitLifecycle(.foreground) }
+        }
+        lifecycleObservers = [bg, fg]
+    }
+
+    private func stopLifecycleObservers() {
+        lifecycleObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        lifecycleObservers.removeAll()
+    }
+
+    private func emitLifecycle(_ kind: TelemetryEventKind) {
+        guard let clock else { return }
+        let sessionT = now().uptime - clock.anchorUptime
+        let event = TelemetryEvent(t: sessionT, kind: kind, lapNumber: 0, flags: 0)
+        let w = writer
+        enqueueIO { await w?.appendEvent(event) }
+    }
+
     private func handleMotion(_ samples: [MotionSample], _ quality: QualityRecord) {
         guard phase == .armed || phase == .lapping else { return }
         let w = writer
@@ -318,13 +358,21 @@ final class RecordingCoordinator {
     }
 
     private func startReanchorLoop(clock: ClockSync) {
-        let w = writer
         let n = now
-        reanchorTask = Task {
+        reanchorTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
                 if Task.isCancelled { break }
-                await w?.appendReanchor(clock.reanchor(now: n))
+                guard let self, let w = self.writer else { break }
+                await w.appendReanchor(clock.reanchor(now: n))
+                // Surface a latched write failure (disk full) and stop cleanly (spec §11).
+                do {
+                    try await w.flush()
+                } catch {
+                    self.delegate?.recordingDidError("Recording stopped — could not write telemetry (\(error.localizedDescription)). Your laps so far are saved.")
+                    Task { await self.stop() }
+                    break
+                }
             }
         }
     }

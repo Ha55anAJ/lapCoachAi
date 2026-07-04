@@ -119,6 +119,9 @@ final class LocationService: NSObject, LocationSampleSource, CLLocationManagerDe
         let arrivalUptime = ProcessInfo.processInfo.systemUptime
         let wallNow = Date().timeIntervalSince1970
         for location in locations {
+            // Drop stale fixes (spec §7 age gate): a fix older than 1.5 s is unreliable.
+            let fixAge = wallNow - location.timestamp.timeIntervalSince1970
+            guard fixAge <= 1.5 else { continue }
             let sample = makeGPSSample(from: location, clock: clock,
                                        arrivalUptime: arrivalUptime, wallNow: wallNow)
             onSample?(sample)

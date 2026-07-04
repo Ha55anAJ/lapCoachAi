@@ -11,6 +11,7 @@ actor TelemetryWriter {
     private var gpsCount = 0
     private var motionCount = 0
     private var closed = false
+    private var firstWriteError: Error?
 
     /// GPS is ~1 Hz; flush the buffer once it holds this many so a crash loses ≤ a few seconds.
     private let gpsFlushThreshold = 4
@@ -60,6 +61,7 @@ actor TelemetryWriter {
 
     func flush() throws {
         guard !closed else { return }
+        if let firstWriteError { throw firstWriteError }
         writeGPSChunk()
         try handle.synchronize()
     }
@@ -96,6 +98,6 @@ actor TelemetryWriter {
     private func write(_ data: Data) {
         guard !closed else { return }
         do { try handle.write(contentsOf: data) }
-        catch { print("TelemetryWriter: write failed — \(error)") }
+        catch { if firstWriteError == nil { firstWriteError = error } }
     }
 }

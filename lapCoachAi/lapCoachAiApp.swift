@@ -28,6 +28,8 @@ struct lapCoachAiApp: App {
     
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     
+    private static var recoveryRan = false
+
     init() {
         _ = FirebaseManager.shared
     }
@@ -39,6 +41,16 @@ struct lapCoachAiApp: App {
                 .environmentObject(sessionViewModel)
                 .onOpenURL { url in
                     handleIncomingLink(url)
+                }
+                .task {
+                    guard !Self.recoveryRan else { return }
+                    Self.recoveryRan = true
+                    let container = PersistenceController.shared.container
+                    let recovery = SessionRecoveryService(
+                        sessionStore: SessionStore(modelContainer: container),
+                        trackStore: TrackStore(context: container.mainContext),
+                        telemetryDirectory: SessionStore.telemetryDirectory())
+                    await recovery.recover()
                 }
         }
         .modelContainer(PersistenceController.shared.container)
