@@ -74,7 +74,8 @@ final class TrackStore {
     // MARK: - Calibration
 
     /// Writes the real start/finish line from a clean drive-through: a `width`-metre gate centred on the
-    /// crossing point and perpendicular to `courseDegrees`, and clears the calibration flag.
+    /// crossing point and perpendicular to `courseDegrees` (via the shared `GateGeometry.gateEndpoints`,
+    /// R = 6_371_000 — the same projection the crossing engine uses), and clears the calibration flag.
     func calibrateStartFinish(trackId: UUID,
                               crossingLat: Double,
                               crossingLon: Double,
@@ -82,10 +83,10 @@ final class TrackStore {
                               width: Double) {
         guard let track = track(with: trackId),
               let gate = track.gates.first(where: { $0.kind == 0 }) else { return }
-        let ends = Self.gateEndpoints(centerLat: crossingLat,
-                                      centerLon: crossingLon,
-                                      courseDegrees: courseDegrees,
-                                      width: width)
+        let ends = GateGeometry.gateEndpoints(centerLat: crossingLat,
+                                              centerLon: crossingLon,
+                                              courseDegrees: courseDegrees,
+                                              width: width)
         gate.aLat = ends.aLat
         gate.aLon = ends.aLon
         gate.bLat = ends.bLat
@@ -93,30 +94,5 @@ final class TrackStore {
         gate.expectedBearing = courseDegrees
         gate.needsCalibration = false
         do { try context.save() } catch { print("TrackStore: calibrate save failed - \(error)") }
-    }
-
-    /// Endpoints of a `width`-metre line centred on `(centerLat, centerLon)` and perpendicular to `courseDegrees`.
-    /// Endpoint A lies at bearing `course + 90°`, B at `course − 90°`, each `width/2` metres from the centre,
-    /// using the local equirectangular projection of §6.1 (east = R·cosφ·Δλ, north = R·Δφ).
-    private static func gateEndpoints(centerLat: Double,
-                                      centerLon: Double,
-                                      courseDegrees: Double,
-                                      width: Double) -> (aLat: Double, aLon: Double, bLat: Double, bLon: Double) {
-        let earthRadius = 6_378_137.0
-        let halfWidth = width / 2.0
-        let cosLat = cos(centerLat * .pi / 180.0)
-
-        func destination(bearingDegrees: Double) -> (lat: Double, lon: Double) {
-            let bearingRad = bearingDegrees * .pi / 180.0
-            let dEast = halfWidth * sin(bearingRad)
-            let dNorth = halfWidth * cos(bearingRad)
-            let dLat = (dNorth / earthRadius) * 180.0 / .pi
-            let dLon = (dEast / (earthRadius * cosLat)) * 180.0 / .pi
-            return (centerLat + dLat, centerLon + dLon)
-        }
-
-        let a = destination(bearingDegrees: courseDegrees + 90.0)
-        let b = destination(bearingDegrees: courseDegrees - 90.0)
-        return (a.lat, a.lon, b.lat, b.lon)
     }
 }
