@@ -103,9 +103,16 @@ final class MotionService {
             print("[MotionService] DeviceMotion unavailable; recording GPS-only.")
             return
         }
-        self.clock = clock
-        buffer.removeAll(keepingCapacity: true)
-        lastFlushT = 0
+        // Confine the session-state reset to the same serial queue that the motion
+        // handler and stop()'s tail-flush run on. This serializes it after any
+        // still-pending tail-flush from a rapid prior stop() (pause/resume), so that
+        // flush can't clobber this session's fresh buffer/clock after the fact.
+        queue.addOperation { [weak self] in
+            guard let self else { return }
+            self.clock = clock
+            self.buffer.removeAll(keepingCapacity: true)
+            self.lastFlushT = 0
+        }
         motionManager.startDeviceMotionUpdates(using: .xArbitraryZVertical, to: queue) { [weak self] motion, error in
             guard let self else { return }
             if let error {
