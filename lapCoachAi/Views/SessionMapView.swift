@@ -137,6 +137,8 @@ private struct SessionMapContentView: View {
 
                 transportControls(rendered)
 
+                SpeedTraceChart(lap: rendered, replay: replay)
+
                 sectorTable
             }
             .padding()
