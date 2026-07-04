@@ -58,7 +58,7 @@ protocol LocationSampleSource: AnyObject {
 
 /// Sole owner of the app's `CLLocationManager`, configured per spec §7 for karting:
 /// best-for-navigation accuracy, no distance filter, automotive activity type,
-//// Iterates *every* fix in `didUpdateLocations` (background delivery batches them)
+/// Iterates *every* fix in `didUpdateLocations` (background delivery batches them)
 /// and emits each as a session-timed `GPSSample`. Not `@MainActor`: created on the
 /// main thread (coordinator init), so the delegate callbacks arrive on the main run
 /// loop; the coordinator's closures forward to the writer actor / hop as needed.
