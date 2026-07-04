@@ -199,6 +199,6 @@ struct RecordingCoordinatorTests {
         #expect(env.coordinator.phase == .idle)
         #expect(!FileManager.default.fileExists(atPath: url.path))
         #expect(try env.laps().filter { $0.isComplete && !$0.isOutLap }.isEmpty)
-        #expect((try env.session())?.state == "recording")
+        #expect(try env.session() == nil)   // cancel() now deletes the row (Task 16)
     }
 }

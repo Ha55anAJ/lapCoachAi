@@ -175,11 +175,12 @@ final class RecordingCoordinator {
 
         let w = writer
         let url = telemetryFileURL
+        let sid = sessionId
         enqueueIO { await w?.abort() }
         await ioChain.value
-        // Discard the blob. The frozen SessionStore exposes no row delete, so the "recording"
-        // row (now with a missing file) is reclaimed by SessionRecoveryService / orphan cleanup.
+        // Discard the blob and the row so a cancelled session leaves no ghost in history.
         if let url { try? FileManager.default.removeItem(at: url) }
+        if let sid { try? await sessionStore.deleteSession(id: sid) }
 
         phase = .idle
         delegate?.recordingStateDidChange(isRecording: false)

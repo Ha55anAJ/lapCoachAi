@@ -96,6 +96,14 @@ actor SessionStore {
         try modelContext.save()
     }
 
+    /// Delete a session row (and, by cascade, its laps). Used by RecordingCoordinator.cancel().
+    func deleteSession(id: UUID) throws {
+        let d = FetchDescriptor<LapSession>(predicate: #Predicate { $0.id == id })
+        guard let session = try modelContext.fetch(d).first else { return }
+        modelContext.delete(session)
+        try modelContext.save()
+    }
+
     // MARK: - Recovery queries
 
     /// All sessions still `state == "recording"` — the crash-recovery candidates.
