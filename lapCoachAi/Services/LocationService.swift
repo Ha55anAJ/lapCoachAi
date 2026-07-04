@@ -43,3 +43,89 @@ func makeGPSSample(from location: CLLocation,
         verticalAccuracy: location.verticalAccuracy
     )
 }
+
+/// The recording foundation's location-source seam (spec §2.1 assumption 3). A BLE
+/// GPS could conform later with no schema change; only `LocationService` is built now.
+protocol LocationSampleSource: AnyObject {
+    var onSample: ((GPSSample) -> Void)? { get set }
+    var onEvent: ((TelemetryEventKind) -> Void)? { get set }   // gpsGap / stationary (derived by the coordinator)
+    var onError: ((String) -> Void)? { get set }
+    func start(clock: ClockSync)
+    func stop()
+    func requestAuthorization()
+    var authorizationStatus: CLAuthorizationStatus { get }
+}
+
+/// Sole owner of the app's `CLLocationManager`, configured per spec §7 for karting:
+/// best-for-navigation accuracy, no distance filter, automotive activity type,
+//// Iterates *every* fix in `didUpdateLocations` (background delivery batches them)
+/// and emits each as a session-timed `GPSSample`. Not `@MainActor`: created on the
+/// main thread (coordinator init), so the delegate callbacks arrive on the main run
+/// loop; the coordinator's closures forward to the writer actor / hop as needed.
+final class LocationService: NSObject, LocationSampleSource, CLLocationManagerDelegate {
+    var onSample: ((GPSSample) -> Void)?
+    var onEvent: ((TelemetryEventKind) -> Void)?
+    var onError: ((String) -> Void)?
+
+    private let manager = CLLocationManager()
+    private var clock: ClockSync?
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+        manager.distanceFilter = kCLDistanceFilterNone
+        manager.activityType = .automotiveNavigation
+        manager.pausesLocationUpdatesAutomatically = false
+        manager.showsBackgroundLocationIndicator = true
+    }
+
+    var authorizationStatus: CLAuthorizationStatus {
+        manager.authorizationStatus
+    }
+
+    func requestAuthorization() {
+        // When-in-use is sufficient with the corrected `location` background mode (spec §7).
+        if manager.authorizationStatus == .notDetermined {
+            manager.requestWhenInUseAuthorization()
+        }
+    }
+
+    func start(clock: ClockSync) {
+        self.clock = clock
+        // Enable background updates ONLY after asserting the plist declares the
+        // "location" mode; otherwise iOS throws NSInvalidArgumentException (spec §7).
+        if bundleHasLocationBackgroundMode(Bundle.main.infoDictionary ?? [:]) {
+            manager.allowsBackgroundLocationUpdates = true
+        } else {
+            manager.allowsBackgroundLocationUpdates = false
+            print("[LocationService] UIBackgroundModes missing 'location'; background GPS disabled.")
+        }
+        manager.startUpdatingLocation()
+    }
+
+    func stop() {
+        manager.stopUpdatingLocation()
+        clock = nil
+    }
+
+    // MARK: - CLLocationManagerDelegate
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let clock else { return }
+        // One arrival instant for the whole batch; each fix's own timestamp gives its
+        // age. Reading only `locations.last` (the shipped bug, spec §3.8) would drop
+        // the other batched background fixes.
+        let arrivalUptime = ProcessInfo.processInfo.systemUptime
+        let wallNow = Date().timeIntervalSince1970
+        for location in locations {
+            let sample = makeGPSSample(from: location, clock: clock,
+                                       arrivalUptime: arrivalUptime, wallNow: wallNow)
+            onSample?(sample)
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        onError?("GPS error: \(error.localizedDescription)")
+    }
+}
