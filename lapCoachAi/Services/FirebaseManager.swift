@@ -21,6 +21,11 @@ final class FirebaseManager: ObservableObject {
     private var authStateHandle: AuthStateDidChangeListenerHandle?
     
     private init() {
+        // Initialize Firebase
+        if FirebaseApp.app() == nil {
+            FirebaseApp.configure()
+        }
+        
         // Set up auth state listener
         observeAuthState()
     }

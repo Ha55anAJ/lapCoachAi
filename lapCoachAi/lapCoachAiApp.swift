@@ -11,11 +11,12 @@ import SwiftUI
 import SwiftData
 import Combine
 import FirebaseCore
+import FirebaseAuth
 
 class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        FirebaseApp.configure()
+        
         return true
     }
 }
@@ -36,8 +37,23 @@ struct lapCoachAiApp: App {
             RootRouterView()
                 .environmentObject(authViewModel)
                 .environmentObject(sessionViewModel)
+                .onOpenURL { url in
+                    handleIncomingLink(url)
+                }
         }
         .modelContainer(PersistenceController.shared.container)
+    }
+    
+    // MARK: - Deep Link Handler
+    private func handleIncomingLink(_ url: URL) {
+        let link = url.absoluteString
+        
+        // Check if this is a Firebase email sign-in link
+        if Auth.auth().isSignIn(withEmailLink: link) {
+            Task {
+                await authViewModel.signInWithEmailLink(link)
+            }
+        }
     }
 }
 
@@ -60,28 +76,88 @@ private struct RootRouterView: View {
 // MARK: - Main Tab View
 /// Main authenticated view with tabs: Home, Record, Leaderboard
 struct MainTabView: View {
+    @State private var selectedTab: Tab = .dash
+
+    enum Tab: Hashable {
+        case dash, tracks, record, garage, profile
+    }
+
     var body: some View {
-        TabView {
+        TabView(selection: $selectedTab) {
             NavigationStack {
                 HomeView()
             }
+            .tag(Tab.dash)
             .tabItem {
-                Label("Home", systemImage: "house.fill")
+                Label("Dash", systemImage: "squares.leading.rectangle")
             }
-            
-            NavigationStack {
-                RecordSessionView()
-            }
-            .tabItem {
-                Label("Record", systemImage: "record.circle")
-            }
-            
+
             NavigationStack {
                 LeaderboardView()
             }
+            .tag(Tab.tracks)
             .tabItem {
-                Label("Leaderboard", systemImage: "list.number")
+                Label("Tracks", systemImage: "map")
+            }
+
+            NavigationStack {
+                RecordSessionView()
+            }
+            .tag(Tab.record)
+            .tabItem {
+                Label("", systemImage: "plus")
+            }
+
+            NavigationStack {
+                // Placeholder: reuse leaderboard for now until GarageView exists
+                LeaderboardView()
+                    .navigationTitle("Garage")
+            }
+            .tag(Tab.garage)
+            .tabItem {
+                Label("Garage", systemImage: "house.lodge")
+            }
+
+            NavigationStack {
+                // Placeholder profile screen using existing auth actions
+                ProfilePlaceholderView()
+            }
+            .tag(Tab.profile)
+            .tabItem {
+                Label("Profile", systemImage: "person")
             }
         }
+        .tint(.racingRed)
+    }
+}
+
+// MARK: - Profile Placeholder
+private struct ProfilePlaceholderView: View {
+    @EnvironmentObject private var authViewModel: AuthViewModel
+
+    var body: some View {
+        List {
+            Section("Account") {
+                if let email = authViewModel.userEmail {
+                    LabeledContent("Email", value: email)
+                }
+                LabeledContent("Mode", value: authViewModel.isAnonymous ? "Guest" : "Authenticated")
+            }
+
+            Section {
+                if !authViewModel.isAnonymous {
+                    NavigationLink(destination: ChangePasswordView()) {
+                        Label("Change Password", systemImage: "lock.rotation")
+                    }
+                }
+
+                Button(role: .destructive) {
+                    Task { await authViewModel.signOut() }
+                } label: {
+                    Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                }
+            }
+        }
+        .navigationTitle("Profile")
     }
 }

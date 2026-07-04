@@ -111,6 +111,15 @@ struct HomeView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    // Only show Change Password for non-anonymous users
+                    if !authViewModel.isAnonymous {
+                        NavigationLink(destination: ChangePasswordView()) {
+                            Label("Change Password", systemImage: "lock.rotation")
+                        }
+                        
+                        Divider()
+                    }
+                    
                     Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                         Task {
                             await authViewModel.signOut()
@@ -121,34 +130,6 @@ struct HomeView: View {
                 }
             }
         }
-    }
-}
-
-// MARK: - Stat Card Component
-struct StatCard: View {
-    let title: String
-    let value: String
-    let icon: String
-    var color: Color = .accentColor
-    
-    var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: icon)
-                .font(.title2)
-                .foregroundStyle(color)
-            
-            Text(value)
-                .font(.title2)
-                .fontWeight(.bold)
-            
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding()
-        .background(Color.cardBackground)
-        .cornerRadius(12)
     }
 }
 

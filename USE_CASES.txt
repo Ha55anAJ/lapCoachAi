@@ -1,0 +1,163 @@
+LapCoach AI - Use Case Specification (Text Version)
+===================================================
+
+Document Information
+--------------------
+Project Name : LapCoach AI – Track Racing Performance Tracker
+Version      : 1.0
+Date         : December 3, 2025
+Author       : Software Engineering Team
+Status       : Final
+
+1. Actors
+---------
+Primary Actor: Racer (authenticated user who records and reviews racing sessions)
+Secondary Actors:
+  • Firebase Authentication – manages credentials and profile data
+  • iOS Location Services – provides GPS coordinates and accuracy metadata
+  • SwiftData Persistence – stores sessions, laps, and statistics
+
+2. Use Case Catalog
+-------------------
+UC-001 Start Recording Session (Critical)
+UC-002 Record Lap Automatically (Critical)
+UC-003 View Real-Time Telemetry (High)
+UC-004 Stop and Save Session (Critical)
+UC-005 Cancel Recording Session (Medium)
+UC-006 View Session History (High)
+UC-007 View Detailed Statistics (High)
+UC-008 Delete Session Record (Medium)
+UC-009 Sign Up with Phone Number (Critical)
+UC-010 Sign In with Email/Password (Critical)
+UC-011 Handle GPS Permission Denial (Critical)
+UC-012 Sign Out (High)
+
+3. Detailed Use Cases
+---------------------
+UC-001 Start Recording Session
+  Actors        : Racer, Location Services
+  Preconditions : User authenticated; location permission granted; GPS available
+  Main Flow     :
+    1. Racer taps "Start Recording" in Record tab.
+    2. System checks permissions and GPS accuracy.
+    3. SessionViewModel initializes timer, GPS logging, and UI indicators.
+    4. Recording state becomes active; stop/cancel controls enabled.
+  Alternate     : Permission denied → prompt user to enable; GPS weak → wait up to 30s.
+  Postconditions: Session ready to capture laps or gracefully fails with error.
+
+UC-002 Record Lap Automatically
+  Actors        : System (automated), Location Services
+  Preconditions : UC-001 active; start/finish coordinates defined.
+  Main Flow     :
+    1. System monitors GPS at 1 Hz.
+    2. Racer crosses start/finish radius (<20 m).
+    3. Lap time computed, GPS trace stored, max speed calculated.
+    4. Lap counter increments; best-lap notification if faster.
+  Alternate     : GPS accuracy low → ignore crossing; first lap establishes baseline.
+  Postconditions: Lap appended to session history or skipped if invalid.
+
+UC-003 View Real-Time Telemetry
+  Actors        : Racer
+  Preconditions : Session recording active.
+  Main Flow     :
+    • Speed, timer, lap count, and GPS accuracy refresh every second.
+    • Map polyline updates with current position.
+    • Visual warnings shown for poor GPS or zero speed.
+  Postconditions: Continuous feedback or warning if telemetry unavailable.
+
+UC-004 Stop and Save Session
+  Actors        : Racer, SwiftData
+  Preconditions : ≥1 lap completed; recording active.
+  Main Flow     :
+    1. Racer taps "Stop Recording".
+    2. Confirmation dialog → "Save Session".
+    3. System calculates stats (best/avg lap, distance, speeds, consistency).
+    4. Session persisted via SwiftData; navigates to StatsView.
+  Alternate     : User cancels save; track name left blank → default used.
+
+UC-005 Cancel Recording Session
+  Actors        : Racer
+  Preconditions : Recording active.
+  Main Flow     :
+    • User taps "Cancel" → confirmation.
+    • GPS logging stops; in-memory lap data cleared; UI reset.
+  Postconditions: No session stored; return to Home.
+
+UC-006 View Session History
+  Actors        : Racer, SwiftData
+  Preconditions : At least one saved session.
+  Main Flow     :
+    • History tab lists sessions newest-first with track, date, best lap, laps count.
+    • User may scroll, search, or filter; tap to open UC-007.
+  Alternate     : No sessions → empty-state prompt to start recording.
+
+UC-007 View Detailed Statistics
+  Actors        : Racer
+  Preconditions : Session selected from history.
+  Main Flow     :
+    • Overview card shows track, date, duration, laps.
+    • Metrics: best/average lap, total distance, max/avg speed, consistency score.
+    • Lap-by-lap table with deltas; GPS trace map renders path.
+
+UC-008 Delete Session Record
+  Actors        : Racer, SwiftData
+  Preconditions : Session exists in history.
+  Main Flow     :
+    • Swipe-left → Delete → confirmation → cascade delete session + lap data.
+    • UI list updates immediately; toast confirms removal.
+
+UC-009 Sign Up with Phone Number
+  Actors        : Racer, Firebase Auth
+  Preconditions : Internet connection; unique email.
+  Main Flow     :
+    1. User enters email, password, E.164 phone number.
+    2. Client validates format in real time.
+    3. Firebase creates account; phone stored in user profile.
+    4. User auto-signed in and redirected to Home.
+
+UC-010 Sign In with Email/Password
+  Actors        : Racer, Firebase Auth
+  Main Flow     :
+    • User submits credentials; Firebase verifies; session established.
+    • Errors gracefully handled (wrong password, disabled user, network failure).
+
+UC-011 Handle GPS Permission Denial
+  Actors        : System
+  Main Flow     :
+    • On missing permission, app explains necessity and links to Settings.
+    • Recording disabled until permission granted; banner persists.
+
+UC-012 Sign Out
+  Actors        : Racer, Firebase Auth
+  Main Flow     :
+    • Settings → "Sign Out" → confirmation → Firebase signOut → caches cleared.
+    • Redirect to AuthView; success toast shown.
+
+4. Relationships Overview
+-------------------------
+• UC-001 includes UC-011 (permission handling).
+• UC-004 includes UC-007 (stats shown immediately after saving).
+• UC-005 extends UC-001 (alternate termination path).
+• UC-008 extends UC-006 (history interaction).
+
+5. Non-Functional Highlights
+----------------------------
+• Performance: Session start <2s; telemetry refresh ≥60 FPS; saves <2s.
+• Reliability: GPS accuracy avg <5m; auto-recovery after signal loss.
+• Usability: Large typography, haptic confirmations, color-coded warnings.
+• Security: Firebase-authenticated sessions; phone stored in profile; HTTPS only.
+• Maintainability: MVVM structure; SwiftData persistence; modular services.
+
+6. Traceability Snapshot
+------------------------
+| Use Case | Linked User Story | Primary Tests |
+| UC-001  | US-2.1 Start Recording | TC-001,002 |
+| UC-002  | US-2.3 Lap Tracking   | TC-004,005 |
+| UC-003  | US-2.4 Live Stats     | TC-008-010 |
+| UC-004  | US-2.2 Stop & Save    | TC-012,014 |
+| UC-006-008 | US-3.x Stats/History | TC-017-019 |
+| UC-009-012 | US-1.x Auth         | TC-015-016 |
+
+End of Document
+----------------
+This text file provides a concise, submission-ready description of LapCoach AI's actors, use cases, flows, and supporting non-functional requirements.
