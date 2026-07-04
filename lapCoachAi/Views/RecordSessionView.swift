@@ -1,36 +1,40 @@
 // RecordSessionView.swift
-// LapCoachAI - GPS session recording with track selection (Phase 1B)
+// LapCoachAI - GPS session recording with track selection (recording foundation)
 
 import SwiftUI
 import MapKit
+import CoreLocation
+import Combine
+import UIKit
+import SwiftData
 
 struct RecordSessionView: View {
     @EnvironmentObject private var sessionViewModel: SessionViewModel
-    
+
     @State private var showTrackSelection = false
     @State private var navigateToTelemetry = false
-    
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            
+
             VStack(spacing: 32) {
                 // Header
                 VStack(spacing: 8) {
                     Image(systemName: "record.circle")
                         .font(.system(size: 60))
                         .foregroundColor(.red)
-                    
+
                     Text("Record Session")
                         .font(.title.bold())
                         .foregroundColor(.white)
-                    
+
                     Text("GPS lap timing with real-time telemetry")
                         .font(.subheadline)
                         .foregroundColor(.gray)
                 }
                 .padding(.top, 20)
-                
+
                 // Track Selection Section
                 VStack(spacing: 16) {
                     if let track = sessionViewModel.selectedTrack {
@@ -39,13 +43,13 @@ struct RecordSessionView: View {
                             Text("Selected Track")
                                 .font(.caption)
                                 .foregroundColor(.gray)
-                            
+
                             // Mini map preview
                             Map(coordinateRegion: .constant(MKCoordinateRegion(
-                                center: track.displayCoordinate,
+                                center: previewCenter(for: track),
                                 span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
-                            )), annotationItems: [track]) { track in
-                                MapAnnotation(coordinate: track.displayCoordinate) {
+                            )), annotationItems: previewMarkers(for: track)) { marker in
+                                MapAnnotation(coordinate: marker.coordinate) {
                                     VStack {
                                         Image(systemName: "flag.checkered.2.crossed")
                                             .font(.title2)
@@ -65,25 +69,22 @@ struct RecordSessionView: View {
                                 RoundedRectangle(cornerRadius: 12)
                                     .stroke(Color.red, lineWidth: 2)
                             )
-                            
+
                             // Track info
                             VStack(spacing: 8) {
                                 Text(track.name)
                                     .font(.headline)
                                     .foregroundColor(.white)
-                                
-                                HStack {
-                                    Label("Finish Line", systemImage: "flag.checkered")
-                                    Text("Start / finish gate")
-                                }
-                                .font(.caption)
-                                .foregroundColor(.gray)
+
+                                Label("Start / finish line", systemImage: "flag.checkered")
+                                    .font(.caption)
+                                    .foregroundColor(.gray)
                             }
                             .padding()
                             .frame(maxWidth: .infinity)
                             .background(Color.gray.opacity(0.2))
                             .cornerRadius(12)
-                            
+
                             // Change track button
                             Button {
                                 showTrackSelection = true
@@ -99,11 +100,11 @@ struct RecordSessionView: View {
                             Image(systemName: "map")
                                 .font(.system(size: 50))
                                 .foregroundColor(.gray)
-                            
+
                             Text("No track selected")
                                 .font(.headline)
                                 .foregroundColor(.gray)
-                            
+
                             Button {
                                 showTrackSelection = true
                             } label: {
@@ -126,21 +127,21 @@ struct RecordSessionView: View {
                     }
                 }
                 .padding(.horizontal)
-                
+
                 Spacer()
-                
+
                 // Start Recording Button
                 if sessionViewModel.selectedTrack != nil {
                     VStack(spacing: 16) {
                         Text("Ready to start GPS recording")
                             .font(.caption)
                             .foregroundColor(.gray)
-                        
+
                         NavigationLink(destination: LiveTelemetryView(), isActive: $navigateToTelemetry) {
                             EmptyView()
                         }
                         .hidden()
-                        
+
                         Button {
                             sessionViewModel.requestLocationPermission()
                             navigateToTelemetry = true
@@ -164,7 +165,7 @@ struct RecordSessionView: View {
                             .cornerRadius(12)
                             .shadow(color: .green.opacity(0.5), radius: 10)
                         }
-                        
+
                         Text("GPS accuracy is best outdoors with clear sky")
                             .font(.caption2)
                             .foregroundColor(.gray)
@@ -172,7 +173,7 @@ struct RecordSessionView: View {
                     }
                     .padding(.horizontal)
                 }
-                
+
                 Spacer()
             }
         }
@@ -181,23 +182,36 @@ struct RecordSessionView: View {
             TrackSelectionSheet()
         }
     }
+
+    // MARK: - Preview helpers (TrackModel-based)
+
+    private func previewCenter(for track: TrackModel) -> CLLocationCoordinate2D {
+        displayCoordinate(for: track) ?? CLLocationCoordinate2D(latitude: 0, longitude: 0)
+    }
+
+    private func previewMarkers(for track: TrackModel) -> [MapAnnotationItem] {
+        guard let coordinate = displayCoordinate(for: track) else { return [] }
+        return [MapAnnotationItem(id: "start", coordinate: coordinate, color: .red)]
+    }
 }
 
 // MARK: - Track Selection Sheet (Inline)
 struct TrackSelectionSheet: View {
     @EnvironmentObject private var sessionViewModel: SessionViewModel
     @Environment(\.dismiss) private var dismiss
-    
+    @Environment(\.modelContext) private var modelContext
+
     @State private var selectedTrack: TrackModel?
+    @State private var tracks: [TrackModel] = []
 
     var body: some View {
         NavigationStack {
             ZStack {
                 Color.black.ignoresSafeArea()
-                
+
                 ScrollView {
                     VStack(spacing: 16) {
-                        ForEach(sessionViewModel.availableTracks) { track in
+                        ForEach(tracks, id: \.id) { track in
                             TrackRowView(
                                 track: track,
                                 isSelected: selectedTrack?.id == track.id
@@ -212,14 +226,13 @@ struct TrackSelectionSheet: View {
             }
             .navigationTitle("Select Track")
             .navigationBarTitleDisplayMode(.inline)
-            .task { sessionViewModel.loadTracks() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
                         dismiss()
                     }
                 }
-                
+
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         sessionViewModel.selectedTrack = selectedTrack
@@ -228,33 +241,40 @@ struct TrackSelectionSheet: View {
                     .disabled(selectedTrack == nil)
                 }
             }
+            .onAppear(perform: loadTracks)
         }
+    }
+
+    private func loadTracks() {
+        let store = TrackStore(context: modelContext)
+        store.seedSampleTracksIfNeeded()
+        tracks = store.allTracks()
     }
 }
 
 struct TrackRowView: View {
     let track: TrackModel
     let isSelected: Bool
-    
+
     var body: some View {
         HStack {
             Image(systemName: "flag.checkered")
                 .font(.title2)
                 .foregroundColor(isSelected ? .red : .gray)
                 .frame(width: 40)
-            
+
             VStack(alignment: .leading, spacing: 4) {
                 Text(track.name)
                     .font(.headline)
                     .foregroundColor(.white)
-                
-                Text("Start / finish gate")
+
+                Text("Start / finish line")
                     .font(.caption)
                     .foregroundColor(.gray)
             }
-            
+
             Spacer()
-            
+
             if isSelected {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundColor(.green)
@@ -275,29 +295,36 @@ struct TrackRowView: View {
 struct LiveTelemetryView: View {
     @EnvironmentObject private var sessionViewModel: SessionViewModel
     @Environment(\.dismiss) private var dismiss
-    
+
     @State private var showSaveAlert = false
+    @State private var dimLiveMap = false
     @State private var region = MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 37.3352, longitude: -122.0096),
         span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
     )
-    
+
     var deltaColor: Color {
         if sessionViewModel.bestLapTime == 0 { return .white }
         return sessionViewModel.deltaVsBest < 0 ? .green : .red
     }
-    
+
     var deltaText: String {
         if sessionViewModel.bestLapTime == 0 { return "--:--" }
         let delta = sessionViewModel.deltaVsBest
         let prefix = delta >= 0 ? "+" : ""
         return prefix + abs(delta).formattedTime()
     }
-    
+
+    private var liveStartLocation: CLLocation? {
+        guard let track = sessionViewModel.selectedTrack,
+              let coordinate = displayCoordinate(for: track) else { return nil }
+        return CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            
+
             GeometryReader { geometry in
                 HStack(spacing: 0) {
                     // Main telemetry (70%)
@@ -307,41 +334,41 @@ struct LiveTelemetryView: View {
                             Text("CURRENT LAP")
                                 .font(.caption)
                                 .foregroundColor(.gray)
-                            
+
                             Text(sessionViewModel.currentLapTime.formattedTime())
                                 .font(.system(size: 80, weight: .bold, design: .monospaced))
                                 .foregroundColor(.white)
                         }
                         .padding(.top, 20)
-                        
+
                         // Delta & Speed
                         HStack(spacing: 16) {
                             VStack {
                                 Text("DELTA")
                                     .font(.caption)
                                     .foregroundColor(.gray)
-                                
+
                                 Text(deltaText)
                                     .font(.system(size: 32, weight: .bold, design: .monospaced))
                                     .foregroundColor(deltaColor)
                                     .animation(.easeInOut(duration: 0.3), value: sessionViewModel.deltaVsBest)
                             }
-                            
+
                             Rectangle()
                                 .fill(Color.gray.opacity(0.3))
                                 .frame(width: 2, height: 40)
-                            
+
                             VStack {
                                 Text("SPEED")
                                     .font(.caption)
                                     .foregroundColor(.gray)
-                                
+
                                 Text(sessionViewModel.currentSpeed.formattedSpeedKmh())
                                     .font(.system(size: 32, weight: .bold, design: .monospaced))
                                     .foregroundColor(.cyan)
                             }
                         }
-                        
+
                         // Lap Stats
                         HStack(spacing: 40) {
                             StatBox(
@@ -349,22 +376,22 @@ struct LiveTelemetryView: View {
                                 value: "\(sessionViewModel.totalLaps)",
                                 color: .purple
                             )
-                            
+
                             StatBox(
                                 label: "BEST LAP",
                                 value: sessionViewModel.bestLapTime > 0 ? sessionViewModel.bestLapTime.formattedTime() : "--:--",
                                 color: .green
                             )
-                            
+
                             StatBox(
                                 label: "LAST LAP",
                                 value: sessionViewModel.lastLapTime > 0 ? sessionViewModel.lastLapTime.formattedTime() : "--:--",
                                 color: .orange
                             )
                         }
-                        
+
                         Spacer()
-                        
+
                         // Control Buttons
                         HStack(spacing: 20) {
                             if !sessionViewModel.isRecording {
@@ -397,7 +424,7 @@ struct LiveTelemetryView: View {
                                     .foregroundColor(.white)
                                     .cornerRadius(10)
                                 }
-                                
+
                                 Button {
                                     showSaveAlert = true
                                 } label: {
@@ -418,21 +445,30 @@ struct LiveTelemetryView: View {
                         .padding(.bottom, 20)
                     }
                     .frame(width: geometry.size.width * 0.7)
-                    
+
                     // Mini Map (30%)
                     VStack(spacing: 8) {
                         Text("GPS TRACE")
                             .font(.caption2)
                             .foregroundColor(.gray)
-                        
+
                         MapView(
                             region: $region,
                             coordinates: sessionViewModel.lapCoordinates,
                             currentLocation: sessionViewModel.currentLocation,
-                            startLocation: sessionViewModel.selectedTrack.flatMap { $0.displayLocation }
+                            startLocation: liveStartLocation
                         )
                         .cornerRadius(12)
                         .padding(8)
+                        .opacity(dimLiveMap ? 0.3 : 1.0)
+                        .overlay(alignment: .bottom) {
+                            if dimLiveMap {
+                                Text("Map dimmed — device hot")
+                                    .font(.caption2)
+                                    .foregroundColor(.orange)
+                                    .padding(6)
+                            }
+                        }
                     }
                     .frame(width: geometry.size.width * 0.3)
                     .background(Color.gray.opacity(0.2))
@@ -453,14 +489,22 @@ struct LiveTelemetryView: View {
             Text("Save this session with \(sessionViewModel.totalLaps) laps?")
         }
         .onAppear {
-            if let track = sessionViewModel.selectedTrack {
-                region.center = track.displayCoordinate
+            UIApplication.shared.isIdleTimerDisabled = true
+            dimLiveMap = shouldDimLiveMap(for: ProcessInfo.processInfo.thermalState)
+            if let track = sessionViewModel.selectedTrack,
+               let coordinate = displayCoordinate(for: track) {
+                region.center = coordinate
             }
         }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)) { _ in
+            dimLiveMap = shouldDimLiveMap(for: ProcessInfo.processInfo.thermalState)
+        }
         .onChange(of: sessionViewModel.currentLocation) { _, newLocation in
-            if let location = newLocation {
-                region.center = location.coordinate
-            }
+            guard !dimLiveMap, let location = newLocation else { return }
+            region.center = location.coordinate
         }
     }
 }
@@ -470,13 +514,13 @@ struct StatBox: View {
     let label: String
     let value: String
     let color: Color
-    
+
     var body: some View {
         VStack(spacing: 4) {
             Text(label)
                 .font(.caption2)
                 .foregroundColor(.gray)
-            
+
             Text(value)
                 .font(.system(size: 20, weight: .bold, design: .monospaced))
                 .foregroundColor(color)
@@ -494,7 +538,7 @@ struct MapView: View {
     let coordinates: [CLLocationCoordinate2D]
     let currentLocation: CLLocation?
     let startLocation: CLLocation?
-    
+
     var body: some View {
         Map(coordinateRegion: $region, annotationItems: mapAnnotations()) { item in
             MapAnnotation(coordinate: item.coordinate) {
@@ -508,10 +552,10 @@ struct MapView: View {
             }
         }
     }
-    
+
     private func mapAnnotations() -> [MapAnnotationItem] {
         var items: [MapAnnotationItem] = []
-        
+
         if let start = startLocation {
             items.append(MapAnnotationItem(
                 id: "start",
@@ -519,7 +563,7 @@ struct MapView: View {
                 color: .green
             ))
         }
-        
+
         if let current = currentLocation {
             items.append(MapAnnotationItem(
                 id: "current",
@@ -527,7 +571,7 @@ struct MapView: View {
                 color: .red
             ))
         }
-        
+
         return items
     }
 }
