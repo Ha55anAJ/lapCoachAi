@@ -4,7 +4,9 @@
 <dict>
 	<key>UIBackgroundModes</key>
 	<array>
-		<string>Location</string>
+		<string>location</string>
 	</array>
+	<key>NSMotionUsageDescription</key>
+	<string>LapCoachAI uses motion data to measure braking and cornering forces during your karting sessions.</string>
 </dict>
 </plist>
