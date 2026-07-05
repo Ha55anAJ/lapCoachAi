@@ -1,182 +1,197 @@
 # Sub-project 5 — Video Analysis (Design Spec)
 
-**Status:** Draft for review · **Date:** 2026-07-06 · **Depends on:** SP1–SP4, all complete. **Last sub-project of the roadmap.**
+**Status:** Draft (adversarially reviewed) · **Date:** 2026-07-06 · **Depends on:** SP1–SP4, all complete. **Last sub-project of the roadmap.**
 
 ## 1. Thesis
 
 Add video, **synced to the telemetry**, so a corner can be watched at the exact frame it happened. Three
 ingest paths — **phone records during the run**, **action-cam / GoPro import**, **any-clip import** — all
-reduce to **one model**: a `VideoClip` carrying a single **sync offset** that maps session time ↔ video
-time. The per-corner review then seeks the player to `videoTime(sessionTime)` as the SP2 replay head moves.
+reduce to **one model**: a `VideoClip` carrying a single **sync offset** mapping session time ↔ video time.
 The paths differ only in how the offset is *initially* obtained; a manual align can always correct it.
 
-**Grounded in SP1.** `LapSession.anchorWallEpoch` (the wall-clock epoch at session t=0, which SP1 already
-stores and even labels "video-sync anchor") is the pivot: a session moment `t_s` happened at wall clock
-`anchorWallEpoch + t_s`, and a video moment `t_v` at `videoStartEpoch + t_v`; aligning them gives the offset.
+**Grounded in SP1.** The monotonic session clock anchor `LapSession.anchorUptime` (from `ClockSync`) is the
+precise pivot; `anchorWallEpoch` (adjustable wall clock) is the coarse pivot used only for import estimates.
 
-**Honesty — the least unit-testable SP.** Only the sync *math* (`VideoSync`) is cleanly testable. Capture
-(`AVCaptureSession`), playback/seeking (`AVPlayer`), import, and manual alignment are inherently visual and
-device-bound — they get a **build gate + a device checklist**, not green-CI proof. SP5 also assumes the
-telemetry is trustworthy (still device-unvalidated).
+**Testable core is small but real.** `VideoSync` (time mapping) and its offset estimators, plus
+`VideoLibrary` (persistence/upsert), are unit-tested. Capture (`AVCaptureSession`), playback/seeking
+(`AVPlayer`), import, and manual alignment are inherently visual and device-bound — a **build gate + device
+checklist**. SP5 also assumes the telemetry is trustworthy (still device-unvalidated).
 
 ## 2. Goals & non-goals
 
 **Goals (SP5)**
-- **`VideoSync`** — pure session↔video time mapping + initial-offset estimators, unit-tested.
-- **Three ingest paths** unified by `VideoClip { offset, source }`: phone-capture (exact offset),
-  timestamp import (estimated offset), any-clip import (manual offset).
+- **`VideoSync`** — pure session↔video mapping + initial-offset estimators (unit-tested).
+- **Three ingest paths** unified by `VideoClip { offset, source }`: phone-capture (precise offset via the
+  capture host-clock → `anchorUptime`), timestamp import (estimated from AVAsset metadata), any-clip import
+  (manual).
 - **Manual align** to set/correct the offset by matching a known moment.
-- **Per-corner / replay-synced video panel** on the Session Map.
+- **Per-corner / replay-synced video panel** on the Session Map (play in lockstep; seek on scrub/corner-jump).
 
 **Non-goals (deferred)**
-- Automatic visual/audio sync (detect a landmark or engine-rev spike to auto-align) — manual align now; auto later.
-- Per-frame computer vision (line detection from video) — future.
-- Video export / overlay rendering (burning telemetry onto video) — future.
-- Multi-camera. Cloud video upload/sharing.
-- Correcting camera **clock drift** over a long clip with a two-point (rate) align — single constant offset
-  now; note the limit (§11).
+- Automatic visual/audio sync (auto-detect a landmark/rev spike) — manual align now.
+- Per-frame computer vision (line detection). Video export / telemetry-burn-in. Multi-camera. Cloud upload.
+- Camera **clock-drift** correction via a two-point (rate) align — single constant offset now (§11).
 
 ## 3. What SP5 consumes (frozen SP1–SP4 interfaces — verified present)
 
-- `LapSession { id: UUID; date: Date; telemetryFileName: String?; anchorWallEpoch: Double?;
-  anchorUptime: Double?; trackId: UUID?; userId: String?; state: String }` — `anchorWallEpoch` is the sync
-  pivot.
-- `TelemetryReader(fileURL:) throws` exposes `let header: TelemetryHeader` (also carries `anchorWallEpoch`)
-  — a fallback anchor source.
-- SP2 replay: `ReplayController.t: SessionTime` (the scrubbable session-time head), `RenderedLap`
-  (`lapStart/lapEnd: SessionTime`), and the Session Map transport already scrub `replay.t`. The video panel
-  binds to `replay.t`.
-- SP3a `Corner.apexS` + the VM's per-lap projected fixes `(s, t)` — to jump the replay (and thus the video)
-  to a corner's session time.
-- `PersistenceController.shared.container`; the schema lives in `Persistence.swift` (two `Schema([...])`).
+- `LapSession { id; date; telemetryFileName: String?; anchorWallEpoch: Double?; anchorUptime: Double?;
+  trackId: UUID?; userId: String?; state }` — `anchorUptime` (monotonic) is the sync pivot for phone
+  capture; `anchorWallEpoch` for import estimates.
+- `TelemetryReader.header: TelemetryHeader` (also carries `anchorWallEpoch`/`anchorUptime`) — fallback anchor.
+- SP2 replay: `ReplayController { @Published private(set) t: SessionTime; rate; isPlaying; func seek(to:);
+  play(); pause() }` — advanced by a `CADisplayLink` during playback. The video panel **observes** `t`,
+  `rate`, `isPlaying` (never mutates `t`).
+- SP3a `Corner.apexS`, and the per-lap projected fixes `(s, t)`. **`projectedByLap` is `private`** on
+  `SessionAnalysisViewModel`, so SP5 adds a small public accessor `sessionTime(atStation:) -> SessionTime?`
+  (interpolating the reference lap's `(s,t)`), used for corner-jump. Corner-jump therefore operates on the
+  **reference lap** (the timeline corners were detected on); the video offset itself is session-wide.
+- `PersistenceController.shared.container`; schema in `Persistence.swift` (two `Schema([...])` arrays).
 
 ## 4. Confirmed design decisions
 
-1. **One offset model.** `videoTime = sessionTime + offset`; `sessionTime = videoTime − offset`. Every
-   ingest path yields an `offset`; only its provenance differs. A `VideoClip.source` records which.
-2. **Phone-capture offset is exact.** When the phone films during the run, the movie is written alongside
-   the telemetry and its start is stamped from the same session anchor → `offset` is computed, not guessed.
-3. **Import offset is estimated then correctable.** From the file's creation timestamp vs `anchorWallEpoch`
-   (coarse, assumes roughly-synced device clocks); the manual align refines it. Any-clip import starts at a
-   neutral offset and relies entirely on the align.
-4. **Manual align is always available** and authoritative: match a known session moment (start/finish
-   crossing time, or any scrubbed replay position) to the visible video frame → `offset = t_v − t_s`.
-5. **Files live in app storage; imports are copied (or security-scoped bookmarked).** A `VideoClip` persists
-   the reference; a missing/moved file degrades to a re-import prompt, never a crash.
-6. **Review reuses the SP2 replay.** The video panel seeks `AVPlayer` to `videoTime(replay.t)` on head
-   change; per-corner review = scrub the existing replay to the corner, video follows. No new timeline.
+1. **One offset model.** `videoTime = sessionTime + offset`; `sessionTime = videoTime − offset`. Every path
+   yields an `offset`; `VideoClip.source` records provenance.
+2. **Phone-capture offset is precise (earned), and still alignable.** Not "the wall time of the
+   `startRecording` call" — that has latency. Instead, the first written `CMSampleBuffer`'s presentation
+   time is mapped through the capture session's host-time clock (`mach_absolute_time`, same domain as
+   `ProcessInfo.systemUptime`/`ClockSync.anchorUptime`) to a session time `t_firstFrame`; then `offset =
+   0 − t_firstFrame` (video t=0 corresponds to session `t_firstFrame`). Manual align stays available as a
+   correction, but should be unnecessary.
+3. **Import offset is estimated from AVAsset metadata, then corrected.** From `AVAsset.creationDate`
+   (QuickTime metadata — *not* the filesystem date, which resets on copy) vs `anchorWallEpoch`. Creation
+   metadata is often local wall time without a timezone; if the timezone is absent/ambiguous or the metadata
+   is missing, use a **neutral offset + a visible "not aligned yet"** rather than a plausible-but-wrong one.
+4. **Manual align is authoritative** and always available: match a known session moment (a scrubbed replay
+   position, or the lap-start crossing) to the visible frame → `offset = videoTime − sessionTime`.
+5. **Imported files are always COPIED into app storage** (`<AppSupport>/Videos/<uuid>.mov`) — no
+   security-scoped bookmarks (PHPicker can't persist one anyway, and bookmarks break the storage/backup
+   guarantees). Copies are backup-excluded, deletable per session, and reclaimable.
+6. **Review reuses the SP2 replay, distinguishing play from scrub (§5.6).** No new timeline.
 
 ## 5. Domain design
 
 ### 5.1 Sync (`VideoSync`, pure)
-- `videoTime(sessionTime: Double, offset: Double, duration: Double) -> Double` — `sessionTime + offset`,
-  clamped to `[0, duration]`; returns nil-equivalent (a sentinel or optional) when out of the clip.
+- `videoTime(sessionTime: Double, offset: Double, duration: Double) -> Double?` — `sessionTime + offset`,
+  `nil` when outside `[0, duration]` (the "no footage here" state).
 - `sessionTime(videoTime: Double, offset: Double) -> Double` — `videoTime − offset`.
-- `estimateOffset(anchorWallEpoch: Double, videoStartEpoch: Double) -> Double` — `anchorWallEpoch − videoStartEpoch`.
+- `offsetFromCapture(firstFrameSessionTime: Double) -> Double` — `−firstFrameSessionTime` (phone path).
+- `estimateOffset(anchorWallEpoch: Double, videoCreationEpoch: Double) -> Double` — `anchorWallEpoch −
+  videoCreationEpoch` (import path; caller supplies the epoch from AVAsset metadata or nil→neutral).
 - `offsetFromAlignment(sessionTime: Double, videoTime: Double) -> Double` — `videoTime − sessionTime`.
-- Pure, deterministic, fully unit-tested (mapping round-trips, clamping, both estimators).
+- Pure, deterministic; round-trips, clamping, and all three estimators are unit-tested.
 
 ### 5.2 Clip model & storage (`VideoClip` SwiftData + `VideoLibrary`)
-- `@Model VideoClip { id: UUID; @Attribute(.unique) sessionId-scoped? no — one session may have one clip:
-  keyed by (sessionId); sessionId: UUID; storageRef: Data /* security-scoped bookmark or relative-path
-  bytes */; isBookmarked: Bool; offsetSeconds: Double; durationSeconds: Double; sourceRaw: String
-  (phone/timestampImport/manualImport); createdEpoch: Double; schemaTag: Int }`. Additive migration;
-  registered in **both** `Persistence.swift` `Schema([...])` arrays.
-- `VideoLibrary` (model context): `set(forSession:...)` (upsert — one clip per session), `clip(forSession:)`,
-  `resolveURL(_ clip:) -> URL?` (resolve bookmark / app-storage path, handling stale bookmarks).
+- `@Model VideoClip { @Attribute(.unique) var sessionId: UUID; var id: UUID; var relativePath: String
+  (under Videos/); var offsetSeconds: Double; var durationSeconds: Double; var sourceRaw: String
+  (phone | timestampImport | manualImport); var aligned: Bool; var createdEpoch: Double; var schemaTag: Int }`.
+  Uniqueness on `sessionId` (one clip per session; upsert). Registered in **both** `Persistence.swift`
+  `Schema([...])` arrays. Additive lightweight migration.
+- `VideoLibrary` (model context): `set(forSession:...)` — **confirm-on-replace** at the call site, and it
+  **deletes the previous copied file** before writing the new row (no orphan leak); `clip(forSession:)`;
+  `resolveURL(_ clip:) -> URL?` (`<AppSupport>/Videos/` + `relativePath`; nil if the file is gone →
+  re-import prompt).
 
 ### 5.3 Capture (phone path — `SessionVideoRecorder`)
-- An `AVCaptureSession` + `AVCaptureMovieFileOutput` recording to `<AppSupport>/Videos/<sessionUUID>.mov`,
-  started/stopped with the recording lifecycle (a toggle in the record flow). On stop, create a `VideoClip`
-  with `source = .phone` and `offset` from the capture-start session time (exact). **Coexistence & failure:**
-  runs only in the foreground; camera + `CLLocationManager` + motion is heavy, so it is opt-in and, on any
-  capture error, **the telemetry recording continues without video** (video is never allowed to break a run).
-  Requires camera permission (`NSCameraUsageDescription`).
+- A **dedicated** `AVCaptureSession` + `AVCaptureMovieFileOutput` on its **own queue**, recording to
+  `Videos/<sessionUUID>.mov`, started/stopped with the recording lifecycle (an opt-in toggle). Captures the
+  first-frame host time (§4.2) → precise `offset`; on stop, `VideoLibrary.set` a `.phone` clip.
+- **Isolation guarantee is "won't *crash* the run," not "won't degrade":** the capture session shares no
+  clock or lifecycle dependency with `RecordingCoordinator`; all capture errors are caught and swallowed so
+  telemetry keeps logging. **Thermal caveat:** camera + `CLLocationManager` + CoreMotion together raise
+  thermal state, which the pipeline already tracks (`worstThermalState`) and which can degrade GPS/motion
+  sampling *without* firing a capture error. So capture is opt-in, foreground-only, and surfaces a thermal
+  note. Requires `NSCameraUsageDescription`.
 
 ### 5.4 Import (action-cam / any — `VideoImporter`)
-- A file/Photos picker → copy into `<AppSupport>/Videos/` (or retain a security-scoped bookmark for large
-  files) → read the asset's `duration` and creation date → `VideoClip` with `source = .timestampImport`
-  (offset via `estimateOffset`) or `.manualImport` (neutral offset). Requires photo-library permission for
-  the Photos path (`NSPhotoLibraryUsageDescription`).
+- Document picker (files) or PHPicker (Photos) → **copy** the asset into `Videos/<uuid>.mov` immediately
+  (PHPicker's temp URL is consumed at once) → read `AVAsset.duration` + `.creationDate` metadata → `VideoClip`
+  with `source = .timestampImport` (offset via `estimateOffset`, `aligned = false`) or `.manualImport`
+  (neutral offset, `aligned = false`). Photos path requires `NSPhotoLibraryUsageDescription`.
 
 ### 5.5 Align (`VideoAlignView`)
-- Plays the clip (`AVPlayer`) beside the telemetry replay; the user scrubs the video to the frame of a known
-  moment and taps "sync here" at the current `replay.t` → `offsetFromAlignment` → persist. A ±0.1 s nudge
-  fine-tunes. A one-tap "align to start/finish" pre-seeks the replay to the lap start crossing.
+- Plays the clip (`AVPlayer`) beside the telemetry replay; scrub the video to a known moment and tap "sync
+  here" at the current `replay.t` → `offsetFromAlignment` → persist (`aligned = true`); a ±0.1 s nudge
+  fine-tunes. A one-tap "align to lap start" pre-seeks the replay to the lap-start crossing.
 
 ### 5.6 Review (`VideoReviewPanel`)
-- On the Session Map, an `AVPlayer` view that, whenever `replay.t` changes, seeks to
-  `VideoSync.videoTime(replay.t, offset, duration)` (skips seeks outside the clip). Scrubbing the replay (or
-  jumping to a corner) moves the frame; playing the replay plays the video in lockstep.
+- Binds to `replay.t`/`rate`/`isPlaying`. **Playing:** seek once to `videoTime(replay.t)`, set
+  `player.rate = replay.rate`, and let the video run as its own clock; only re-seek if measured drift
+  exceeds a threshold (~0.15 s). **Scrubbing / corner-jump (not playing):** `player.seek(to:, toleranceBefore:,
+  toleranceAfter:)` with a small non-zero tolerance to the mapped time. Seeks outside `[0, duration]` show
+  "no footage here." This is what makes lockstep playback actually work (no 60 Hz seek thrash).
 
 ## 6. Component decomposition
 
 | Unit | Kind | Responsibility |
 |---|---|---|
-| `VideoSync` | pure | session↔video time mapping + offset estimators (unit-tested) |
-| `VideoClip` + `VideoLibrary` | SwiftData | one clip per session; URL resolution; upsert |
-| `SessionVideoRecorder` | AVFoundation | optional phone capture alongside recording (exact offset) |
-| `VideoImporter` | AVFoundation | import + copy/bookmark + estimated offset |
+| `VideoSync` | pure | session↔video mapping + offset estimators (unit-tested) |
+| `VideoClip` + `VideoLibrary` | SwiftData | one clip per session; copy-file storage; upsert + old-file delete |
+| `SessionVideoRecorder` | AVFoundation | isolated phone capture; precise offset via first-frame host time |
+| `VideoImporter` | AVFoundation | copy import + AVAsset-metadata offset estimate |
 | `VideoAlignView` | SwiftUI/AVKit | manual align (match a moment → offset) |
-| `VideoReviewPanel` | SwiftUI/AVKit | replay-synced video frame on the Session Map |
+| `VideoReviewPanel` | SwiftUI/AVKit | replay-synced video: play-in-lockstep, seek-on-scrub |
+| `SessionAnalysisViewModel.sessionTime(atStation:)` | @MainActor | corner→session-time accessor (new surface) |
 | record + Session Map wiring | SwiftUI | capture toggle, import/align entry, review panel |
 
-`VideoSync` is fully unit-tested; `VideoLibrary` via in-memory container; capture/import/playback/align are
-build-gated + a device checklist.
+`VideoSync` + its estimators + `VideoLibrary` (in-memory container) are unit-tested; capture/import/playback/
+align are build-gated + a device checklist.
 
 ## 7. Data flow
 
-- **Phone capture:** record toggle on → `SessionVideoRecorder` films → on stop, `VideoLibrary.set` a
-  `.phone` clip (exact offset).
-- **Import:** Session Map → import → `VideoImporter` copies + estimates → `VideoLibrary.set`.
-- **Align:** Session Map → align → match a moment → offset saved.
-- **Review:** Session Map replay head → `VideoReviewPanel` seeks the player via `VideoSync`.
+- **Phone capture:** record toggle on → isolated `SessionVideoRecorder` films → on stop, `.phone` clip with
+  precise offset.
+- **Import:** Session Map → import → copy + estimate → `VideoLibrary.set` (confirm if replacing).
+- **Align:** Session Map → align → match a moment → offset saved (`aligned = true`).
+- **Review:** replay head → `VideoReviewPanel` plays-in-lockstep / seeks-on-scrub via `VideoSync`.
 
 ## 8. Error handling & edge cases
 
-- **No clip for a session:** the video panel/entry is simply absent.
-- **Missing / moved file (stale bookmark):** `resolveURL` returns nil → a "re-import video" prompt, no crash.
-- **Offset unset / bad estimate:** falls back to the manual align; a visible "not aligned yet" state.
-- **Video shorter than the session / seeks outside the clip:** clamp; the panel shows "no footage here."
-- **Phone capture failure / permission denied:** telemetry recording continues without video; a note.
-- **Photo-library / camera permission denied:** import/capture disabled with an explanation.
-- **Large storage:** videos are big — app-storage under a nukeable `Videos/` dir; deleting a session's clip
-  reclaims space.
-- **Whole-trace / no-lap session:** review still works off `replay.t`; "align to start/finish" falls back to
-  the trace start.
+- **No clip:** the video panel/entry is absent.
+- **Missing / moved file:** `resolveURL` nil → "re-import video" prompt, no crash.
+- **Unaligned import (`aligned == false`):** review still plays but shows a "sync not confirmed — align it"
+  affordance; the estimate may be off.
+- **Video shorter than the session / seek outside clip:** `videoTime` returns nil → "no footage here."
+- **Capture failure / camera denied:** telemetry recording continues (won't crash); a note. **Thermal:**
+  surfaced (§5.3), may degrade sampling.
+- **Photos / camera permission denied:** import/capture disabled with an explanation.
+- **Re-import over an exact/aligned clip:** **confirm-on-replace**; on confirm, the old copied file is
+  deleted (no orphan) and the new offset replaces it.
+- **Whole-trace / no-lap session:** review works off `replay.t`; "align to lap start" falls back to the
+  trace start; corner-jump absent if no corners.
 
 ## 9. Data & persistence / config
 
 - **New `VideoClip`** — additive lightweight migration; registered in both `Persistence.swift` schema arrays.
-- **Info.plist:** add `NSCameraUsageDescription` (phone capture) and `NSPhotoLibraryUsageDescription`
-  (Photos import). Video files in `<AppSupport>/Videos/`, excluded from backup, deletable per session.
+- **Info.plist:** `NSCameraUsageDescription` + `NSPhotoLibraryUsageDescription`. Video files in
+  `<AppSupport>/Videos/`, backup-excluded, deletable per session (copies only — no external references).
 
 ## 10. Testing strategy
 
-- **`VideoSync` (pure):** mapping round-trips (`sessionTime(videoTime(t)) == t`), clamping to `[0,duration]`,
-  `estimateOffset` from known epochs, `offsetFromAlignment` from a matched pair.
-- **`VideoClip` / `VideoLibrary`:** in-memory `ModelContainer` — upsert one-clip-per-session, URL resolution
-  for the app-storage path (bookmark resolution is device-only, noted).
+- **`VideoSync` (pure):** mapping round-trips (`sessionTime(videoTime(t)) == t`), out-of-range → nil,
+  `offsetFromCapture`, `estimateOffset` from known epochs, `offsetFromAlignment` from a matched pair.
+- **`VideoLibrary`:** in-memory `ModelContainer` — upsert one-clip-per-session, replace-deletes-old,
+  app-storage `resolveURL` for the copied path.
 - **Capture / import / playback / align:** device + visual (manual checklist); build-gated compilation.
 
 ## 11. Risks & open choices
 
-- **Phone-capture coexistence** (camera + location + motion): thermal/battery heavy; opt-in, foreground-only,
-  and never allowed to break a telemetry run. The riskiest, most device-bound piece — validate early on device.
-- **Camera clock drift** (GoPro): a single constant offset assumes video and session clocks run at the same
-  rate; over a long clip they can drift. A two-point (rate + offset) align is the fix — deferred; noted so a
-  long import isn't misread as perfectly synced.
-- **Security-scoped bookmarks** for imported files can go stale (file moved/deleted) → re-import path.
-- **Storage** growth from video — per-session delete + a nukeable `Videos/` dir.
-- **Least CI-provable SP** — accept a heavier manual device checklist here than SP1–SP4.
+- **Phone-capture coexistence & thermal** (§5.3): the riskiest, most device-bound piece — validate early on
+  device. Isolation prevents crashes; thermal can still degrade sampling.
+- **Camera clock drift** (GoPro): a single constant offset assumes equal clock rates; ~30–90 ms over a
+  10–30 min clip (≈1–3 frames), fine for corner review and neutralized by re-aligning near the region of
+  interest. Two-point rate align deferred.
+- **AVAsset creation-date timezone ambiguity** (§4.3): mitigated by the neutral-offset + "not aligned"
+  fallback and the always-available manual align.
+- **Storage** growth — per-session delete + nukeable `Videos/`.
+- **Least CI-provable SP** — a heavier manual device checklist than SP1–SP4.
 
 ## 12. Success criteria
 
 - A session can get video three ways (phone capture, action-cam import, any import); each produces a
-  `VideoClip` with a working offset.
-- On the Session Map, scrubbing the replay (or jumping to a corner) **moves the video to the matching frame**;
-  playing the replay plays the video in lockstep.
-- The manual align sets/corrects the offset from a matched moment; phone-capture needs no align.
+  `VideoClip` with a working offset (phone: no align needed; imports: estimate + align).
+- On the Session Map, **playing** the replay plays the video in lockstep (no seek thrash), and **scrubbing**
+  or jumping to a corner moves the video to the matching frame.
+- The manual align sets/corrects the offset; re-import confirms before replacing and leaves no orphan file.
 - `VideoSync` round-trips and clamps correctly (unit-tested); everything degrades honestly (no clip, missing
-  file, unaligned, out-of-range, permission denied) and never breaks a telemetry run.
-- Completing SP5 finishes the five-sub-project roadmap; what remains is on-device validation + ship, not new features.
+  file, unaligned, out-of-range, permission denied) and **never crashes a telemetry run**.
+- Completing SP5 finishes the five-sub-project roadmap; what remains is on-device validation + ship.
