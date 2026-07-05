@@ -170,4 +170,22 @@ import SwiftData
         #expect(vm.laps.count == 1)          // the synthetic whole-trace segment
         #expect(!vm.corners.isEmpty)         // corners detected over the whole drive
     }
+
+    @Test func sessionTimeAtStationIsWithinTheReferenceLap() async throws {
+        let container = try makeContainer()
+        let fixture = makeFixture()
+        let id = UUID()
+        let (dir, fileName) = try await writeTrace(fixture, sessionId: id)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let session = insertSession(into: container, id: id, fileName: fileName,
+                                    state: "complete", fixtureLaps: fixture.laps)
+        let vm = SessionAnalysisViewModel(session: session, container: container, telemetryDirectory: dir)
+        vm.load()
+        // Video corner-jump: a corner's station maps to a session time on the reference lap.
+        if let apexS = vm.corners.first?.apexS, let t = vm.sessionTime(atStation: apexS) {
+            #expect(t >= 0)
+        } else {
+            Issue.record("expected a corner and a session time")
+        }
+    }
 }

@@ -262,4 +262,19 @@ final class SessionAnalysisViewModel: ObservableObject {
         }
         return fixes.last?.s
     }
+
+    /// Session time at an along-track station on the reference lap (for video corner-jump, SP5). Nil unloaded.
+    func sessionTime(atStation s: Double) -> SessionTime? {
+        guard let ref = bestLapNumber, let fixes = projectedByLap[ref],
+              let first = fixes.first, let last = fixes.last else { return nil }
+        if s <= first.s { return first.t }
+        if s >= last.s { return last.t }
+        for i in 1..<fixes.count where fixes[i].s >= s {
+            let a = fixes[i - 1], b = fixes[i]
+            let span = b.s - a.s
+            let f = span > 0 ? (s - a.s) / span : 0
+            return a.t + (b.t - a.t) * f
+        }
+        return last.t
+    }
 }
