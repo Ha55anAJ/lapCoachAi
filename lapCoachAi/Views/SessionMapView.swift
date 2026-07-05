@@ -150,6 +150,8 @@ private struct SessionMapContentView: View {
                 CornerBreakdownView(viewModel: viewModel)
 
                 DeltaStripChart(delta: viewModel.lapDelta, headStation: headStation)
+
+                TractionCircleView(dyn: viewModel.referenceDyn, fit: viewModel.tractionFit)
             }
             .padding()
         }

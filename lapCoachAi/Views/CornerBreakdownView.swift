@@ -49,22 +49,39 @@ struct CornerBreakdownView: View {
         }
     }
 
+    /// Per-corner IMU line: peak lateral G, grip used, and braking-onset station (SP3b), or nil
+    /// when no motion dynamics are available for this corner.
+    private func gLine(cornerIndex: Int) -> String? {
+        guard let cd = viewModel.cornerDynamics.first(where: { $0.cornerIndex == cornerIndex }) else { return nil }
+        var parts: [String] = [String(format: "%.1fg lat", cd.peakLatG)]
+        if let u = cd.peakGripUsage { parts.append("\(Int((u * 100).rounded()))% grip") }
+        if let b = cd.braking { parts.append(String(format: "brake @ %.0fm", b.onsetS)) }
+        if cd.confidence == .low { parts.append("(low-conf)") }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("CORNERS").font(.caption2).foregroundStyle(.secondary)
             if rows.isEmpty {
                 Text("No corners detected").font(.caption).foregroundStyle(.secondary)
             } else {
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    HStack {
-                        Text(row.title).frame(width: 84, alignment: .leading)
-                        Text(row.minSpeedText).frame(maxWidth: .infinity, alignment: .trailing)
-                        Text(row.radiusText).frame(width: 72, alignment: .trailing)
-                            .foregroundStyle(row.underResolved ? .secondary : .primary)
-                        Text(row.deltaText).frame(width: 64, alignment: .trailing)
-                            .foregroundStyle(row.deltaText.hasPrefix("+") ? Color.red : Color.green)
+                ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack {
+                            Text(row.title).frame(width: 84, alignment: .leading)
+                            Text(row.minSpeedText).frame(maxWidth: .infinity, alignment: .trailing)
+                            Text(row.radiusText).frame(width: 72, alignment: .trailing)
+                                .foregroundStyle(row.underResolved ? .secondary : .primary)
+                            Text(row.deltaText).frame(width: 64, alignment: .trailing)
+                                .foregroundStyle(row.deltaText.hasPrefix("+") ? Color.red : Color.green)
+                        }
+                        .font(.caption.monospacedDigit())
+                        // SP3b: per-corner G / grip / braking-onset when IMU dynamics are available.
+                        if i < viewModel.corners.count, let g = gLine(cornerIndex: viewModel.corners[i].index) {
+                            Text(g).font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
-                    .font(.caption.monospacedDigit())
                 }
             }
         }
