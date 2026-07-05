@@ -8,5 +8,9 @@
 	</array>
 	<key>NSMotionUsageDescription</key>
 	<string>LapCoachAI uses motion data to measure braking and cornering forces during your karting sessions.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>LapCoachAI films your run so you can review each corner against the telemetry.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>LapCoachAI imports your action-cam footage to sync and review it against the telemetry.</string>
 </dict>
 </plist>
