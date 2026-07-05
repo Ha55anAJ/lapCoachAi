@@ -7,6 +7,7 @@
 import Foundation
 import SwiftData
 import Combine
+import CoreLocation
 
 @MainActor
 final class SessionAnalysisViewModel: ObservableObject {
@@ -29,6 +30,9 @@ final class SessionAnalysisViewModel: ObservableObject {
     @Published private(set) var comparisonRendered: RenderedLap?
     @Published private(set) var sectorTable: [(lap: Int, times: LapSectorTimes)] = []
     @Published private(set) var idealLap: IdealLap?
+    @Published private(set) var corners: [Corner] = []
+    @Published private(set) var cornerBests: [CornerBest] = []
+    @Published private(set) var lapDelta: LapDelta?
 
     // MARK: - Inputs
 
@@ -41,6 +45,12 @@ final class SessionAnalysisViewModel: ObservableObject {
     private var gpsByLap: [Int: [GPSSample]] = [:]
     private var sectorGates: (s1: GateLine, s2: GateLine)?
     private var bestLapNumber: Int?
+
+    // Common station axis (reference centerline) + every analyzable lap projected onto it.
+    private var centerline: [CLLocationCoordinate2D] = []
+    private var cumulative: [Double] = []
+    private var gateStations: [Double] = []
+    private var projectedByLap: [Int: [AlongTrack.ProjectedFix]] = [:]
 
     init(session: LapSession,
          container: ModelContainer,
@@ -108,6 +118,29 @@ final class SessionAnalysisViewModel: ObservableObject {
         sectorTable = analyzable.map { (lap: $0.lapNumber, times: sectorTimes(for: $0)) }
         idealLap = IdealLapCalculator.compute(sectorTable)
 
+        // 7b. Common station axis from the reference centerline; project every analyzable lap.
+        let refCoords = referenceGPS.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+        centerline = PathSmoother.smooth(refCoords)
+        cumulative = AlongTrack.cumulativeDistances(centerline)
+        projectedByLap = [:]
+        for lap in analyzable {
+            if let gps = gpsByLap[lap.lapNumber] {
+                projectedByLap[lap.lapNumber] = AlongTrack.projectLap(gps, ontoCenterline: centerline, cumulative: cumulative)
+            }
+        }
+        // Gate stations on the common axis (for delta reconciliation), from the sector gate centres.
+        gateStations = (sectorGates.map { [$0.s1, $0.s2] } ?? []).map { gate in
+            let midLat = (gate.aLat + gate.bLat) / 2, midLon = (gate.aLon + gate.bLon) / 2
+            let p = AlongTrack.project(CLLocationCoordinate2D(latitude: midLat, longitude: midLon),
+                                       course: gate.expectedBearing, ontoCenterline: centerline,
+                                       cumulative: cumulative, nearPrevS: nil)
+            return p.s
+        }
+        // Corners on the reference lap, expressed on the common station.
+        let refStations = (projectedByLap[reference.lapNumber] ?? []).map { $0.s }
+        corners = CornerDetector.detect(fixes: referenceGPS, stations: refStations)
+        cornerBests = CornerOwnBest.compute(corners: corners, projectedByLap: projectedByLap)
+
         // 8. Default selection = the reference (session best); render it (+ comparison).
         selectedLapNumber = reference.lapNumber
         rebuildRendered()
@@ -146,11 +179,45 @@ final class SessionAnalysisViewModel: ObservableObject {
         }
         renderedLap = selectedLapNumber.flatMap { buildRendered(lapNumber: $0) }
         comparisonRendered = comparisonLapNumber.flatMap { buildRendered(lapNumber: $0) }
+        lapDelta = computeLapDelta()
     }
 
     private func buildRendered(lapNumber: Int) -> RenderedLap? {
         guard let lap = laps.first(where: { $0.lapNumber == lapNumber }),
               let gps = gpsByLap[lapNumber] else { return nil }
         return LapGeometryBuilder.build(lap: lap, gps: gps, sectorGates: sectorGates)
+    }
+
+    /// Selected-vs-comparison delta on the common station; nil when comparison is disabled (§5.3, §8).
+    private func computeLapDelta() -> LapDelta? {
+        guard let sel = selectedLapNumber, let cmp = comparisonLapNumber,
+              let analyzedP = projectedByLap[sel], let referenceP = projectedByLap[cmp],
+              let analyzedLap = laps.first(where: { $0.lapNumber == sel }),
+              let referenceLap = laps.first(where: { $0.lapNumber == cmp }) else { return nil }
+        return LapDeltaCalculator.compute(
+            analyzed: analyzedP, reference: referenceP,
+            analyzedSectors: sectorTimes(for: analyzedLap),
+            referenceSectors: sectorTimes(for: referenceLap),
+            gateStations: gateStations)
+    }
+
+    /// Per-corner deltas for the current selection (empty when no delta). Consumed by the breakdown view.
+    func perCornerDeltas() -> [Double] {
+        guard let delta = lapDelta else { return [] }
+        return LapDeltaCalculator.perCornerDeltas(corners, delta: delta)
+    }
+
+    /// Along-track station of the selected lap at a session-time (for the delta head rule).
+    func headStation(atSessionTime t: SessionTime) -> Double? {
+        guard let sel = selectedLapNumber, let fixes = projectedByLap[sel], let first = fixes.first else { return nil }
+        if t <= first.t { return first.s }
+        if let last = fixes.last, t >= last.t { return last.s }
+        for i in 1..<fixes.count where fixes[i].t >= t {
+            let a = fixes[i - 1], b = fixes[i]
+            let span = b.t - a.t
+            let f = span > 0 ? (t - a.t) / span : 0
+            return a.s + (b.s - a.s) * f
+        }
+        return fixes.last?.s
     }
 }
