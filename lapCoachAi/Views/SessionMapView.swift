@@ -49,10 +49,14 @@ struct SessionMapView: View {
 /// Owns the `@StateObject`s. Split out so `SessionMapView.init` can stay `init(session:)`
 /// while still constructing the view model with a container from the environment.
 private struct SessionMapContentView: View {
+    private let session: LapSession
+    private let container: ModelContainer
     @StateObject private var viewModel: SessionAnalysisViewModel
     @StateObject private var replay = ReplayController()
 
     init(session: LapSession, container: ModelContainer) {
+        self.session = session
+        self.container = container
         _viewModel = StateObject(
             wrappedValue: SessionAnalysisViewModel(session: session, container: container)
         )
@@ -151,7 +155,21 @@ private struct SessionMapContentView: View {
 
                 DeltaStripChart(delta: viewModel.lapDelta, headStation: headStation)
 
-                TractionCircleView(dyn: viewModel.referenceDyn, fit: viewModel.tractionFit)
+                Group {
+                    TractionCircleView(dyn: viewModel.referenceDyn, fit: viewModel.tractionFit)
+
+                    NavigationLink {
+                        CoachingView(session: session, analysis: viewModel, container: container)
+                    } label: {
+                        Label("Coaching", systemImage: "brain.head.profile")
+                            .font(.headline)
+                            .foregroundStyle(Color.racingBlue)
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                            .background(Color.gray.opacity(0.15))
+                            .cornerRadius(12)
+                    }
+                }
             }
             .padding()
         }

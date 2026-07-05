@@ -121,6 +121,10 @@ struct RecordSessionView: View {
                                 .foregroundColor(.gray)
                                 .multilineTextAlignment(.center)
 
+                            // SP4: last session's coaching, surfaced before the next run.
+                            PreSessionBriefingView(container: PersistenceController.shared.container,
+                                                   userId: FirebaseManager.shared.userId)
+
                             Button {
                                 sessionViewModel.beginFreeRide()
                                 sessionViewModel.requestLocationPermission()
