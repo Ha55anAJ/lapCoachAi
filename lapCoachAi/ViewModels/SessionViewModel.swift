@@ -29,6 +29,7 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
     @Published var lapCoordinates: [CLLocationCoordinate2D] = []
     @Published var currentSpeed: Double = 0.0
     @Published var currentLocation: CLLocation?
+    @Published var totalDistance: Double = 0.0   // whole-session odometer in metres (survives lap resets)
 
     /// Delta of the running lap vs the session best (0 until a best exists).
     var deltaVsBest: Double {
@@ -41,6 +42,7 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
     private var coordinator: RecordingCoordinator?
     private var trackStore: TrackStore?
     private var isConfigured = false
+    private var lastLoc: CLLocation?   // previous live fix, for the odometer
 
     init() {}
 
@@ -185,6 +187,8 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
         lapCoordinates = []
         currentSpeed = 0.0
         currentLocation = nil
+        totalDistance = 0.0
+        lastLoc = nil
     }
 }
 
@@ -199,6 +203,11 @@ extension SessionViewModel {
         currentSpeed = speed
         currentLocation = location
         lapCoordinates = coordinates
+        // Accumulate a whole-session odometer from the live fix stream (independent of lap resets).
+        if let new = location {
+            if let last = lastLoc { totalDistance += last.distance(from: new) }
+            lastLoc = new
+        }
     }
 
     func recordingDidCompleteLap(number: Int,

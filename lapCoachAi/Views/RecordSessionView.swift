@@ -328,32 +328,20 @@ struct TrackRowView: View {
     }
 }
 
-// MARK: - Live Telemetry View (Landscape Racing HUD)
+// MARK: - Live Telemetry View (glanceable recording HUD)
 struct LiveTelemetryView: View {
     @EnvironmentObject private var sessionViewModel: SessionViewModel
     @Environment(\.dismiss) private var dismiss
 
-    @State private var showSaveAlert = false
     @State private var dimLiveMap = false
     @State private var showThermalWarning = false
+    @State private var showDiscardConfirm = false
     // Placeholder center until the first GPS fix; the live map snaps to the rider's real location
-    // on `currentLocation` updates (below). No more Apple Park default.
+    // on `currentLocation` updates (below).
     @State private var region = MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 0, longitude: 0),
         span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
     )
-
-    var deltaColor: Color {
-        if sessionViewModel.bestLapTime == 0 { return .white }
-        return sessionViewModel.deltaVsBest < 0 ? .green : .red
-    }
-
-    var deltaText: String {
-        if sessionViewModel.bestLapTime == 0 { return "--:--" }
-        let delta = sessionViewModel.deltaVsBest
-        let prefix = delta >= 0 ? "+" : ""
-        return prefix + abs(delta).formattedTime()
-    }
 
     private var liveStartLocation: CLLocation? {
         guard let track = sessionViewModel.selectedTrack,
@@ -361,165 +349,107 @@ struct LiveTelemetryView: View {
         return CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
     }
 
+    private var speedKmh: String { String(Int((sessionViewModel.currentSpeed * 3.6).rounded())) }
+    private var distanceKm: String { String(format: "%.2f", sessionViewModel.totalDistance / 1000) }
+    private var hasLaps: Bool { sessionViewModel.totalLaps > 0 }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            GeometryReader { geometry in
-                HStack(spacing: 0) {
-                    // Main telemetry (70%)
-                    VStack(spacing: 20) {
-                        // Current Lap Time (HUGE)
-                        VStack(spacing: 4) {
-                            Text("CURRENT LAP")
-                                .font(.caption)
-                                .foregroundColor(.gray)
-
-                            Text(sessionViewModel.currentLapTime.formattedTime())
-                                .font(.system(size: 80, weight: .bold, design: .monospaced))
-                                .foregroundColor(.white)
-                        }
-                        .padding(.top, 20)
-
-                        // Delta & Speed
-                        HStack(spacing: 16) {
-                            VStack {
-                                Text("DELTA")
-                                    .font(.caption)
-                                    .foregroundColor(.gray)
-
-                                Text(deltaText)
-                                    .font(.system(size: 32, weight: .bold, design: .monospaced))
-                                    .foregroundColor(deltaColor)
-                                    .animation(.easeInOut(duration: 0.3), value: sessionViewModel.deltaVsBest)
-                            }
-
-                            Rectangle()
-                                .fill(Color.gray.opacity(0.3))
-                                .frame(width: 2, height: 40)
-
-                            VStack {
-                                Text("SPEED")
-                                    .font(.caption)
-                                    .foregroundColor(.gray)
-
-                                Text(sessionViewModel.currentSpeed.formattedSpeedKmh())
-                                    .font(.system(size: 32, weight: .bold, design: .monospaced))
-                                    .foregroundColor(.cyan)
-                            }
-                        }
-
-                        // Lap Stats
-                        HStack(spacing: 40) {
-                            StatBox(
-                                label: "LAP",
-                                value: "\(sessionViewModel.totalLaps)",
-                                color: .purple
-                            )
-
-                            StatBox(
-                                label: "BEST LAP",
-                                value: sessionViewModel.bestLapTime > 0 ? sessionViewModel.bestLapTime.formattedTime() : "--:--",
-                                color: .green
-                            )
-
-                            StatBox(
-                                label: "LAST LAP",
-                                value: sessionViewModel.lastLapTime > 0 ? sessionViewModel.lastLapTime.formattedTime() : "--:--",
-                                color: .orange
-                            )
-                        }
-
-                        Spacer()
-
-                        // Control Buttons
-                        HStack(spacing: 20) {
-                            if !sessionViewModel.isRecording {
-                                Button {
-                                    if let track = sessionViewModel.selectedTrack {
-                                        sessionViewModel.startSession(for: track)
-                                    }
-                                } label: {
-                                    HStack {
-                                        Image(systemName: "play.fill")
-                                        Text("START")
-                                            .fontWeight(.bold)
-                                    }
-                                    .frame(width: 140, height: 50)
-                                    .background(Color.green)
-                                    .foregroundColor(.black)
-                                    .cornerRadius(10)
-                                }
-                            } else {
-                                Button {
-                                    sessionViewModel.stopSession()
-                                } label: {
-                                    HStack {
-                                        Image(systemName: "stop.fill")
-                                        Text("STOP")
-                                            .fontWeight(.bold)
-                                    }
-                                    .frame(width: 140, height: 50)
-                                    .background(Color.red)
-                                    .foregroundColor(.white)
-                                    .cornerRadius(10)
-                                }
-
-                                Button {
-                                    showSaveAlert = true
-                                } label: {
-                                    HStack {
-                                        Image(systemName: "square.and.arrow.down")
-                                        Text("SAVE")
-                                            .fontWeight(.bold)
-                                    }
-                                    .frame(width: 140, height: 50)
-                                    .background(Color.blue)
-                                    .foregroundColor(.white)
-                                    .cornerRadius(10)
-                                }
-                                .disabled(sessionViewModel.totalLaps == 0)
-                                .opacity(sessionViewModel.totalLaps == 0 ? 0.5 : 1.0)
-                            }
-                        }
-                        .padding(.bottom, 20)
-                    }
-                    .frame(width: geometry.size.width * 0.7)
-
-                    // Mini Map (30%)
-                    VStack(spacing: 8) {
-                        Text("GPS TRACE")
-                            .font(.caption2)
-                            .foregroundColor(.gray)
-
-                        MapView(
-                            region: $region,
-                            coordinates: sessionViewModel.lapCoordinates,
-                            currentLocation: sessionViewModel.currentLocation,
-                            startLocation: liveStartLocation
-                        )
-                        .cornerRadius(12)
-                        .padding(8)
-                        .opacity(dimLiveMap ? 0.3 : 1.0)
-                        .overlay(alignment: .bottom) {
-                            if dimLiveMap {
-                                Text("Map dimmed — device hot")
-                                    .font(.caption2)
-                                    .foregroundColor(.orange)
-                                    .padding(6)
-                            }
-                        }
-                    }
-                    .frame(width: geometry.size.width * 0.3)
-                    .background(Color.gray.opacity(0.2))
+            VStack(spacing: 14) {
+                // REC status + elapsed
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(sessionViewModel.isRecording ? Color.red : Color.gray)
+                        .frame(width: 12, height: 12)
+                    Text(sessionViewModel.isRecording ? "REC" : "READY")
+                        .font(.caption.bold())
+                        .foregroundColor(sessionViewModel.isRecording ? .red : .gray)
+                    Spacer()
+                    Text(sessionViewModel.currentLapTime.formattedTime())
+                        .font(.system(size: 24, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white)
                 }
+                .padding(.horizontal)
+                .padding(.top, 8)
+
+                // SPEED — the primary glanceable metric
+                VStack(spacing: -4) {
+                    Text(speedKmh)
+                        .font(.system(size: 130, weight: .heavy, design: .rounded))
+                        .foregroundColor(.cyan)
+                        .monospacedDigit()
+                        .minimumScaleFactor(0.5)
+                        .lineLimit(1)
+                    Text("KM/H").font(.headline).foregroundColor(.gray)
+                }
+
+                // DISTANCE + ELAPSED / LAP TIME
+                HStack(spacing: 0) {
+                    metric("DISTANCE", distanceKm, unit: "km", color: .white)
+                    Divider().frame(height: 44).overlay(Color.gray.opacity(0.4))
+                    metric(hasLaps ? "LAP TIME" : "ELAPSED",
+                           sessionViewModel.currentLapTime.formattedTime(), unit: "", color: .white)
+                }
+
+                // Laps + best (only once laps exist)
+                if hasLaps {
+                    HStack(spacing: 0) {
+                        metric("LAPS", "\(sessionViewModel.totalLaps)", unit: "", color: .purple)
+                        Divider().frame(height: 44).overlay(Color.gray.opacity(0.4))
+                        metric("BEST",
+                               sessionViewModel.bestLapTime > 0 ? sessionViewModel.bestLapTime.formattedTime() : "--:--",
+                               unit: "", color: .green)
+                    }
+                }
+
+                // Live map
+                MapView(region: $region,
+                        coordinates: sessionViewModel.lapCoordinates,
+                        currentLocation: sessionViewModel.currentLocation,
+                        startLocation: liveStartLocation)
+                    .frame(minHeight: 150)
+                    .cornerRadius(12)
+                    .opacity(dimLiveMap ? 0.3 : 1.0)
+                    .padding(.horizontal)
+
+                if let error = sessionViewModel.errorMessage {
+                    Text(error).font(.caption).foregroundColor(.red)
+                        .multilineTextAlignment(.center).padding(.horizontal)
+                }
+
+                Spacer(minLength: 0)
+
+                // Single primary action: Finish & Save (always available — saves the ride, laps or not).
+                Button {
+                    Task {
+                        await sessionViewModel.saveSession()
+                        dismiss()
+                    }
+                } label: {
+                    Text("Finish & Save")
+                        .font(.title2.bold())
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 60)
+                        .background(Color.green)
+                        .foregroundColor(.black)
+                        .cornerRadius(14)
+                }
+                .padding(.horizontal)
+
+                Button(role: .destructive) {
+                    showDiscardConfirm = true
+                } label: {
+                    Text("Discard").font(.subheadline).foregroundColor(.red)
+                }
+                .padding(.bottom, 6)
             }
         }
-        .navigationBarHidden(true)
-        .statusBar(hidden: true)
+        .navigationBarBackButtonHidden(true)
         .overlay(alignment: .top) {
             if showThermalWarning {
-                Text("Phone is overheating — recording continues, but move it out of direct sun")
+                Text("Phone is hot — recording continues; move it out of direct sun")
                     .font(.caption.bold())
                     .foregroundColor(.white)
                     .multilineTextAlignment(.center)
@@ -529,24 +459,21 @@ struct LiveTelemetryView: View {
                     .padding(.top, 8)
             }
         }
-        .alert("Save Session?", isPresented: $showSaveAlert) {
-            Button("Cancel", role: .cancel) { }
-            Button("Save") {
-                Task {
-                    await sessionViewModel.saveSession()
-                    dismiss()
-                }
+        .confirmationDialog("Discard this ride?", isPresented: $showDiscardConfirm, titleVisibility: .visible) {
+            Button("Discard", role: .destructive) {
+                sessionViewModel.cancelSession()
+                dismiss()
             }
-        } message: {
-            Text("Save this session with \(sessionViewModel.totalLaps) laps?")
+            Button("Keep recording", role: .cancel) { }
         }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             dimLiveMap = shouldDimLiveMap(for: ProcessInfo.processInfo.thermalState)
             showThermalWarning = shouldWarnUser(for: ProcessInfo.processInfo.thermalState)
-            if let track = sessionViewModel.selectedTrack,
-               let coordinate = displayCoordinate(for: track) {
-                region.center = coordinate
+            // One-tap: begin recording immediately on entering the live screen (from either entry path).
+            if !sessionViewModel.isRecording, let track = sessionViewModel.selectedTrack {
+                sessionViewModel.requestLocationPermission()
+                sessionViewModel.startSession(for: track)
             }
         }
         .onDisappear {
@@ -560,6 +487,18 @@ struct LiveTelemetryView: View {
             guard !dimLiveMap, let location = newLocation else { return }
             region.center = location.coordinate
         }
+    }
+
+    @ViewBuilder
+    private func metric(_ label: String, _ value: String, unit: String, color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(label).font(.caption2).foregroundColor(.gray)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value).font(.system(size: 34, weight: .bold, design: .monospaced)).foregroundColor(color)
+                if !unit.isEmpty { Text(unit).font(.caption).foregroundColor(.gray) }
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 
