@@ -119,6 +119,12 @@ private struct SessionMapContentView: View {
 
     // MARK: Ready screen
 
+    /// The replay head's along-track station for the delta head rule (nil when there is no delta).
+    private var headStation: Double? {
+        guard viewModel.lapDelta != nil else { return nil }
+        return viewModel.headStation(atSessionTime: replay.t)
+    }
+
     private func readyContent(_ rendered: RenderedLap) -> some View {
         ScrollView {
             VStack(spacing: 12) {
@@ -140,6 +146,10 @@ private struct SessionMapContentView: View {
                 SpeedTraceChart(lap: rendered, replay: replay)
 
                 sectorTable
+
+                CornerBreakdownView(viewModel: viewModel)
+
+                DeltaStripChart(delta: viewModel.lapDelta, headStation: headStation)
             }
             .padding()
         }
