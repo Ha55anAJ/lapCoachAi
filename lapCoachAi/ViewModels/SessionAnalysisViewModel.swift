@@ -8,6 +8,7 @@ import Foundation
 import SwiftData
 import Combine
 import CoreLocation
+import simd
 
 @MainActor
 final class SessionAnalysisViewModel: ObservableObject {
@@ -33,6 +34,10 @@ final class SessionAnalysisViewModel: ObservableObject {
     @Published private(set) var corners: [Corner] = []
     @Published private(set) var cornerBests: [CornerBest] = []
     @Published private(set) var lapDelta: LapDelta?
+    @Published private(set) var cornerDynamics: [CornerDynamics] = []
+    @Published private(set) var tractionFit: TractionFit?
+    @Published private(set) var couplingConfidence: GConfidence = .ok
+    @Published private(set) var referenceDyn: [DynSample] = []
 
     // MARK: - Inputs
 
@@ -51,6 +56,7 @@ final class SessionAnalysisViewModel: ObservableObject {
     private var cumulative: [Double] = []
     private var gateStations: [Double] = []
     private var projectedByLap: [Int: [AlongTrack.ProjectedFix]] = [:]
+    private var motionByLap: [Int: [MotionSample]] = [:]
 
     init(session: LapSession,
          container: ModelContainer,
@@ -81,13 +87,16 @@ final class SessionAnalysisViewModel: ObservableObject {
             return
         }
 
-        // 3. Slice each bounded lap's GPS out of the trace.
+        // 3. Slice each bounded lap's GPS + motion out of the trace.
         var gpsByLap: [Int: [GPSSample]] = [:]
+        var motionByLap: [Int: [MotionSample]] = [:]
         for lap in session.lapData {
             guard let s = lap.startT, let e = lap.endT, e >= s else { continue }
             gpsByLap[lap.lapNumber] = reader.gpsSamples(in: s...e)
+            motionByLap[lap.lapNumber] = reader.motionSamples(in: s...e)
         }
         self.gpsByLap = gpsByLap
+        self.motionByLap = motionByLap
 
         // 4. Fastest analyzable lap = reference; none → explicit empty state.
         guard let reference = ReferenceLapSelector.select(laps: session.lapData, gpsByLap: gpsByLap) else {
@@ -140,6 +149,27 @@ final class SessionAnalysisViewModel: ObservableObject {
         let refStations = (projectedByLap[reference.lapNumber] ?? []).map { $0.s }
         corners = CornerDetector.detect(fixes: referenceGPS, stations: refStations)
         cornerBests = CornerOwnBest.compute(corners: corners, projectedByLap: projectedByLap)
+
+        // 7c. IMU vehicle dynamics on the reference lap → per-corner braking + traction (SP3b).
+        let refProjected = projectedByLap[reference.lapNumber] ?? []
+        let refMotion = motionByLap[reference.lapNumber] ?? []
+        if !refMotion.isEmpty {
+            let aligned = MotionSlice.align(motion: refMotion, projected: refProjected, gps: referenceGPS)
+            let dyn = VehicleDynamics.compute(aligned)
+            referenceDyn = dyn
+            let coupling = CouplingCheck.evaluate(dyn: dyn, corners: corners,
+                                                  apexSpeed: { c in refProjected.min(by: {
+                                                      abs($0.s - c.apexS) < abs($1.s - c.apexS) })?.speed })
+            couplingConfidence = coupling.confidence
+            let confidentDyn = coupling.confidence == .ok
+                ? dyn : dyn.map { var d = $0; d.confidence = .low; return d }
+            let fit = TractionEnvelope.fit(confidentDyn)
+            tractionFit = fit
+            let braking = BrakingDetector.detect(dyn: dyn, corners: corners)
+            cornerDynamics = CornerDynamicsBuilder.build(corners: corners, dyn: dyn, braking: braking, fit: fit)
+        } else {
+            referenceDyn = []; tractionFit = nil; cornerDynamics = []; couplingConfidence = .ok
+        }
 
         // 8. Default selection = the reference (session best); render it (+ comparison).
         selectedLapNumber = reference.lapNumber
