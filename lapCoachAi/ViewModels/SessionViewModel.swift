@@ -54,7 +54,7 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
 
         let container = PersistenceController.shared.container
         let store = TrackStore(context: container.mainContext)
-        store.seedSampleTracksIfNeeded()
+        store.removeLegacySampleTracks()   // clear old hardcoded demo tracks (Apple Park et al.)
         self.trackStore = store
 
         let coordinator = RecordingCoordinator(
@@ -74,6 +74,16 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
     func loadTracks() {
         ensureConfigured()
         availableTracks = trackStore?.allTracks() ?? []
+    }
+
+    /// Create + select a fresh ad-hoc track for a free ride, returning it. The recording coordinator
+    /// plants the start/finish at the rider's real position on the first moving fix, so a loop yields laps.
+    @discardableResult
+    func beginFreeRide() -> TrackModel? {
+        ensureConfigured()
+        guard let track = trackStore?.createFreeRideTrack() else { return nil }
+        selectedTrack = track
+        return track
     }
 
     // MARK: - Permissions

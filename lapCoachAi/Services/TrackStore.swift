@@ -51,6 +51,35 @@ final class TrackStore {
         do { try context.save() } catch { print("TrackStore: seed save failed - \(error)") }
     }
 
+    // MARK: - Free-ride (ad-hoc) tracks
+
+    /// Creates a fresh ad-hoc "Free Ride" track: a placeholder, uncalibrated start/finish gate that
+    /// `RecordingCoordinator.tryCalibrate` re-anchors at the rider's real position + heading on the first
+    /// moving fix. No preset location — every free ride plants its own start/finish line. Returns the track.
+    @discardableResult
+    func createFreeRideTrack(name: String = "Free Ride") -> TrackModel {
+        let track = TrackModel(name: name)
+        let gate = TrackGate(kind: 0, orderIndex: 0,
+                             aLat: 0, aLon: -Self.placeholderHalfWidthDegrees,
+                             bLat: 0, bLon: Self.placeholderHalfWidthDegrees,
+                             expectedBearing: 0, needsCalibration: true)
+        track.gates.append(gate)   // cascade relationship inserts the gate with the track
+        context.insert(track)
+        do { try context.save() } catch { print("TrackStore: free-ride create failed - \(error)") }
+        return track
+    }
+
+    /// Removes the old hardcoded sample tracks (previous scaffolding — "ProKart Karachi", the Apple-Park
+    /// "Test Track (Current Location)", etc.) if present, so the picker isn't polluted with places the rider
+    /// never chose. Idempotent; cascades to each track's gates. Name-matched, so real recorded tracks stay.
+    func removeLegacySampleTracks() {
+        let legacyNames = Set(Self.sampleSeeds.map(\.name))
+        let stale = allTracks().filter { legacyNames.contains($0.name) }
+        guard !stale.isEmpty else { return }
+        for track in stale { context.delete(track) }
+        do { try context.save() } catch { print("TrackStore: legacy cleanup failed - \(error)") }
+    }
+
     // MARK: - Queries
 
     func allTracks() -> [TrackModel] {

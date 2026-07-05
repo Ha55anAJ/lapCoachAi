@@ -35,9 +35,19 @@ struct RecordSessionView: View {
                 }
                 .padding(.top, 20)
 
+                // Hidden navigation to the live recording HUD, always present so both the Free Ride
+                // and the saved-track paths can activate it.
+                NavigationLink(destination: LiveTelemetryView(), isActive: $navigateToTelemetry) {
+                    EmptyView()
+                }
+                .hidden()
+                .frame(width: 0, height: 0)
+
                 // Track Selection Section
                 VStack(spacing: 16) {
-                    if let track = sessionViewModel.selectedTrack {
+                    // A Free Ride track carries no preset coordinate, so only a *real* saved track
+                    // (non-nil displayCoordinate) shows the map preview; everything else is a Free Ride.
+                    if let track = sessionViewModel.selectedTrack, displayCoordinate(for: track) != nil {
                         // Show selected track with map preview
                         VStack(spacing: 12) {
                             Text("Selected Track")
@@ -95,29 +105,47 @@ struct RecordSessionView: View {
                             }
                         }
                     } else {
-                        // Show track selection button
+                        // Primary path: Free Ride — no preset track needed. The start/finish line
+                        // auto-anchors at your real position on the first moving GPS fix (a loop → laps).
                         VStack(spacing: 16) {
-                            Image(systemName: "map")
-                                .font(.system(size: 50))
-                                .foregroundColor(.gray)
+                            Image(systemName: "location.north.line.fill")
+                                .font(.system(size: 44))
+                                .foregroundColor(.green)
 
-                            Text("No track selected")
+                            Text("Free Ride")
                                 .font(.headline)
+                                .foregroundColor(.white)
+
+                            Text("Records your GPS trace and sets the start/finish where you begin. Ride a loop to get lap times.")
+                                .font(.caption)
                                 .foregroundColor(.gray)
+                                .multilineTextAlignment(.center)
+
+                            Button {
+                                sessionViewModel.beginFreeRide()
+                                sessionViewModel.requestLocationPermission()
+                                navigateToTelemetry = true
+                            } label: {
+                                HStack {
+                                    Image(systemName: "play.circle.fill").font(.title)
+                                    Text("Start Free Ride").fontWeight(.bold)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding()
+                                .background(
+                                    LinearGradient(colors: [.green, .green.opacity(0.8)],
+                                                   startPoint: .leading, endPoint: .trailing)
+                                )
+                                .foregroundColor(.white)
+                                .cornerRadius(12)
+                            }
 
                             Button {
                                 showTrackSelection = true
                             } label: {
-                                HStack {
-                                    Image(systemName: "map.fill")
-                                    Text("Select Track")
-                                        .fontWeight(.bold)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding()
-                                .background(Color.orange)
-                                .foregroundColor(.white)
-                                .cornerRadius(12)
+                                Text("Choose a saved track instead")
+                                    .font(.subheadline)
+                                    .foregroundColor(.orange)
                             }
                         }
                         .padding()
@@ -131,16 +159,11 @@ struct RecordSessionView: View {
                 Spacer()
 
                 // Start Recording Button
-                if sessionViewModel.selectedTrack != nil {
+                if let selected = sessionViewModel.selectedTrack, displayCoordinate(for: selected) != nil {
                     VStack(spacing: 16) {
                         Text("Ready to start GPS recording")
                             .font(.caption)
                             .foregroundColor(.gray)
-
-                        NavigationLink(destination: LiveTelemetryView(), isActive: $navigateToTelemetry) {
-                            EmptyView()
-                        }
-                        .hidden()
 
                         Button {
                             sessionViewModel.requestLocationPermission()
@@ -261,7 +284,7 @@ struct TrackSelectionSheet: View {
 
     private func loadTracks() {
         let store = TrackStore(context: modelContext)
-        store.seedSampleTracksIfNeeded()
+        store.removeLegacySampleTracks()
         tracks = store.allTracks()
     }
 }
@@ -313,8 +336,10 @@ struct LiveTelemetryView: View {
     @State private var showSaveAlert = false
     @State private var dimLiveMap = false
     @State private var showThermalWarning = false
+    // Placeholder center until the first GPS fix; the live map snaps to the rider's real location
+    // on `currentLocation` updates (below). No more Apple Park default.
     @State private var region = MKCoordinateRegion(
-        center: CLLocationCoordinate2D(latitude: 37.3352, longitude: -122.0096),
+        center: CLLocationCoordinate2D(latitude: 0, longitude: 0),
         span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
     )
 
