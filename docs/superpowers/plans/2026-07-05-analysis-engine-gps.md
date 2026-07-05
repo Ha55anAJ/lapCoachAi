@@ -552,13 +552,14 @@ import Foundation
     }
 
     @Test func shortUnderResolvedCornerReportsMinSpeedButNoRadius() {
-        let (fixes, stations) = rightArc(R: 25, n: 2, ds: 12, speed: 10)   // only 2 epochs
+        // n=3 clears detect()'s `n >= 3` guard, but the corner spans only ~1 curvature epoch
+        // (hiI-loI == 1 < minEpochs-1) → .insufficient. n=2 would return [] and never test it.
+        let (fixes, stations) = rightArc(R: 25, n: 3, ds: 12, speed: 10)
         let corners = CornerDetector.detect(fixes: fixes, stations: stations)
-        if let c = corners.first {
-            #expect(c.resolution == .insufficient)
-            #expect(c.apexRadius == nil)
-            #expect(c.minSpeed == 10)
-        }
+        #expect(corners.count == 1)
+        #expect(corners[0].resolution == .insufficient)
+        #expect(corners[0].apexRadius == nil)
+        #expect(corners[0].minSpeed == 10)
     }
 
     @Test func courseUnusableCornerFlagsLowConfidenceRadius() {
@@ -641,7 +642,9 @@ enum CornerDetector {
             let ds = stations[i] - stations[i - 1]
             // κ in rad/m: Δψ is in degrees (course/bearing), so convert before dividing by Δs,
             // otherwise 1/κ is off by 180/π (~57×). kappaMin = 1/100 is therefore also rad/m.
-            kappa[i] = abs(ds) > 0.5 ? (psi[i] - psi[i - 1]) * .pi / 180 / ds : 0
+            // Require ds > 0 (not abs): a backward-jitter station on real projected data would
+            // otherwise flip κ's sign and mislabel the corner's side — treat it as zero curvature.
+            kappa[i] = ds > 0.5 ? (psi[i] - psi[i - 1]) * .pi / 180 / ds : 0
         }
         var ks = kappa
         for i in 1..<(n - 1) { ks[i] = (kappa[i - 1] + 2 * kappa[i] + kappa[i + 1]) / 4 }
@@ -1024,7 +1027,8 @@ import Foundation
         #expect(bests[0].bestMinSpeed == 22)
         #expect(bests[0].bestMinSpeedLap == 2)
         #expect(bests[0].fastestTimeLap == 2)
-        #expect((bests[0].fastestTime ?? 99) < 1.0)
+        // lap2 dt=0.4/step, entryS=20 (i=2)→exitS=60 (i=6) = 4 steps × 0.4 = 1.6 s (lap1 = 2.4 s).
+        #expect((bests[0].fastestTime ?? 99) < 1.7)
     }
 
     @Test func cornerNoLapSpansYieldsNilTime() {
