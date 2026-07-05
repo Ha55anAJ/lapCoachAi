@@ -16,7 +16,8 @@ final class PersistenceController {
             LapSession.self,
             LapData.self,
             TrackModel.self,
-            TrackGate.self
+            TrackGate.self,
+            CoachingSession.self
         ])
 
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
@@ -67,7 +68,8 @@ final class PersistenceController {
             LapSession.self,
             LapData.self,
             TrackModel.self,
-            TrackGate.self
+            TrackGate.self,
+            CoachingSession.self
         ])
 
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
