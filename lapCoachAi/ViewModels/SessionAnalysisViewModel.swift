@@ -95,21 +95,33 @@ final class SessionAnalysisViewModel: ObservableObject {
             gpsByLap[lap.lapNumber] = reader.gpsSamples(in: s...e)
             motionByLap[lap.lapNumber] = reader.motionSamples(in: s...e)
         }
+        // 4. Reference = fastest complete lap; if none, fall back to the WHOLE trace as one segment
+        //    so any finalized run with GPS still renders its map / corners / G's — not every real
+        //    drive produces a clean start/finish crossing (out-lap + partial, low-speed rejection).
+        let reference: LapData
+        let analyzable: [LapData]
+        if let ref = ReferenceLapSelector.select(laps: session.lapData, gpsByLap: gpsByLap) {
+            reference = ref
+            analyzable = session.lapData
+                .filter { ReferenceLapSelector.select(laps: [$0], gpsByLap: gpsByLap) != nil }
+                .sorted { $0.lapNumber < $1.lapNumber }
+        } else {
+            let all = reader.allGPS()
+            guard all.count >= 10, let f = all.first?.t, let l = all.last?.t, l > f else {
+                self.gpsByLap = gpsByLap; self.motionByLap = motionByLap
+                state = .noAnalyzableLap
+                return
+            }
+            let whole = LapData(lapNumber: 1, lapTime: l - f, maxSpeed: 0, avgSpeed: 0,
+                                startT: f, endT: l, isComplete: true, isOutLap: false)
+            gpsByLap[whole.lapNumber] = all
+            motionByLap[whole.lapNumber] = reader.motionSamples(in: f...l)
+            reference = whole
+            analyzable = [whole]
+        }
         self.gpsByLap = gpsByLap
         self.motionByLap = motionByLap
-
-        // 4. Fastest analyzable lap = reference; none → explicit empty state.
-        guard let reference = ReferenceLapSelector.select(laps: session.lapData, gpsByLap: gpsByLap) else {
-            state = .noAnalyzableLap
-            return
-        }
         bestLapNumber = reference.lapNumber
-
-        // 5. The analyzable laps, sorted. Reuse the selector as the single definition of
-        //    "analyzable": a lap qualifies iff select([lap], …) accepts it.
-        let analyzable = session.lapData
-            .filter { ReferenceLapSelector.select(laps: [$0], gpsByLap: gpsByLap) != nil }
-            .sorted { $0.lapNumber < $1.lapNumber }
         laps = analyzable
 
         // 6. Sector gates from the reference lap: persist via TrackStore when the session

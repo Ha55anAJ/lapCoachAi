@@ -154,4 +154,20 @@ import SwiftData
         #expect(vm.lapDelta == nil)                           // nothing to compare
         #expect(vm.cornerBests.count == vm.corners.count)     // own-best still computes on the one lap
     }
+
+    @Test func sessionWithNoCompleteLapFallsBackToWholeTrace() async throws {
+        let container = try makeContainer()
+        let fixture = makeFixture()
+        let id = UUID()
+        let (dir, fileName) = try await writeTrace(fixture, sessionId: id)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // Insert ONLY the out-lap → no complete analyzable lap → whole-trace fallback must render.
+        let session = insertSession(into: container, id: id, fileName: fileName,
+                                    state: "complete", fixtureLaps: [fixture.laps[0]])
+        let vm = SessionAnalysisViewModel(session: session, container: container, telemetryDirectory: dir)
+        vm.load()
+        #expect(vm.state == .ready)          // renders instead of "not enough lap data"
+        #expect(vm.laps.count == 1)          // the synthetic whole-trace segment
+        #expect(!vm.corners.isEmpty)         // corners detected over the whole drive
+    }
 }
