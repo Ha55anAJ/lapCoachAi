@@ -7,6 +7,7 @@ import SwiftUI
 import MapKit
 import CoreLocation
 import SwiftData
+import UniformTypeIdentifiers
 
 // MARK: - Pure readout helper (unit-tested)
 
@@ -53,6 +54,8 @@ private struct SessionMapContentView: View {
     private let container: ModelContainer
     @StateObject private var viewModel: SessionAnalysisViewModel
     @StateObject private var replay = ReplayController()
+    @State private var showImporter = false
+    @State private var videoReloadToken = 0
 
     init(session: LapSession, container: ModelContainer) {
         self.session = session
@@ -169,9 +172,51 @@ private struct SessionMapContentView: View {
                             .background(Color.gray.opacity(0.15))
                             .cornerRadius(12)
                     }
+
+                    videoSection
                 }
             }
             .padding()
+        }
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: [UTType.movie], allowsMultipleSelection: false) { result in
+            guard case let .success(urls) = result, let picked = urls.first else { return }
+            let didAccess = picked.startAccessingSecurityScopedResource()
+            Task {
+                defer { if didAccess { picked.stopAccessingSecurityScopedResource() } }
+                if let imp = await VideoImporter.importClip(from: picked, sessionAnchorWallEpoch: session.anchorWallEpoch) {
+                    VideoLibrary(context: container.mainContext).set(
+                        sessionId: session.id, relativePath: imp.relativePath, offsetSeconds: imp.offset,
+                        durationSeconds: imp.duration, source: imp.source, aligned: imp.aligned)
+                    videoReloadToken += 1
+                }
+            }
+        }
+    }
+
+    /// Video review / import / align (SP5). One clip per session; review reuses the replay head.
+    @ViewBuilder private var videoSection: some View {
+        let _ = videoReloadToken   // re-render after an import/align
+        let lib = VideoLibrary(context: container.mainContext)
+        if let clip = lib.clip(forSession: session.id), let url = lib.resolveURL(clip) {
+            VideoReviewPanel(url: url, offset: clip.offsetSeconds, duration: clip.durationSeconds, replay: replay)
+            NavigationLink {
+                VideoAlignView(url: url, duration: clip.durationSeconds, replay: replay) { newOffset in
+                    lib.set(sessionId: session.id, relativePath: clip.relativePath, offsetSeconds: newOffset,
+                            durationSeconds: clip.durationSeconds, source: clip.source, aligned: true)
+                    videoReloadToken += 1
+                }
+            } label: {
+                Label(clip.aligned ? "Re-align video" : "Align video — not synced yet",
+                      systemImage: "slider.horizontal.3")
+                    .font(.subheadline).foregroundStyle(.orange)
+            }
+        } else {
+            Button { showImporter = true } label: {
+                Label("Add video", systemImage: "video.badge.plus")
+                    .font(.headline).foregroundStyle(Color.racingBlue)
+                    .frame(maxWidth: .infinity).padding()
+                    .background(Color.gray.opacity(0.15)).cornerRadius(12)
+            }
         }
     }
 
