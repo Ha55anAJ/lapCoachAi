@@ -3,6 +3,7 @@
 // reference lap's along-track distance, each perpendicular to the local travel heading.
 
 import Foundation
+import CoreLocation
 
 enum SectorGating {
 
@@ -16,15 +17,9 @@ enum SectorGating {
                             minDistanceMeters: Double = 200) -> (s1: GateLine, s2: GateLine)? {
         guard referenceLap.count >= 2 else { return nil }
 
-        // cumulative[i] = along-track distance from the first fix to fix i.
-        var cumulative = [Double](repeating: 0, count: referenceLap.count)
-        for i in 1..<referenceLap.count {
-            let step = GateGeometry.distanceMeters(latA: referenceLap[i - 1].latitude,
-                                                   lonA: referenceLap[i - 1].longitude,
-                                                   latB: referenceLap[i].latitude,
-                                                   lonB: referenceLap[i].longitude)
-            cumulative[i] = cumulative[i - 1] + step
-        }
+        // cumulative[i] = along-track distance from the first fix to fix i (shared definition).
+        let coords = referenceLap.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+        let cumulative = AlongTrack.cumulativeDistances(coords)
 
         let total = cumulative[cumulative.count - 1]
         guard total >= minDistanceMeters else { return nil }
