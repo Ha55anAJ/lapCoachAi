@@ -7,61 +7,61 @@ struct EmailLinkSignInView: View {
     @EnvironmentObject private var authViewModel: AuthViewModel
     @Environment(\.dismiss) private var dismiss
     @Binding var linkSent: Bool
-    
+
     @State private var email = ""
     @FocusState private var isEmailFocused: Bool
-    
+
     var body: some View {
         NavigationStack {
             ZStack {
-                // Background gradient
-                LinearGradient(
-                    colors: [Color.primaryGradientStart, Color.primaryGradientEnd],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
+                // Screen ground: ink with a soft papaya glow (matches the auth mockup).
+                Theme.Palette.ink
+                    .ignoresSafeArea()
+                RadialGradient(
+                    colors: [Theme.Palette.accent.opacity(0.14), .clear],
+                    center: UnitPoint(x: 0.72, y: 0.0),
+                    startRadius: 0,
+                    endRadius: 420
                 )
                 .ignoresSafeArea()
-                
+
                 ScrollView {
-                    VStack(spacing: 32) {
-                        Spacer(minLength: 40)
-                        
-                        // Icon
-                        VStack(spacing: 16) {
-                            ZStack {
-                                Circle()
-                                    .fill(Color.white.opacity(0.2))
-                                    .frame(width: 120, height: 120)
-                                
-                                Image(systemName: "envelope.badge.fill")
-                                    .font(.system(size: 60))
-                                    .foregroundStyle(.white)
-                            }
-                            
+                    VStack(spacing: Theme.Space.xl) {
+                        Spacer(minLength: 32)
+
+                        // Brand / email badge
+                        VStack(spacing: Theme.Space.md) {
+                            Image(systemName: "envelope.badge.fill")
+                                .font(.system(size: 40, weight: .semibold))
+                                .foregroundStyle(Theme.Palette.accentInk)
+                                .frame(width: 84, height: 84)
+                                .background(Theme.Gradients.accent)
+                                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                                .shadow(color: Theme.Palette.accent.opacity(0.5), radius: 16, y: 8)
+
                             Text("Sign In with Email Link")
-                                .font(.title2)
-                                .fontWeight(.bold)
-                                .foregroundStyle(.white)
-                            
+                                .font(Theme.Typo.display(26, .black))
+                                .tracking(-0.6)
+                                .foregroundStyle(Theme.Palette.text)
+                                .multilineTextAlignment(.center)
+
                             Text("We'll send you a magic link to sign in without a password")
-                                .font(.subheadline)
-                                .foregroundStyle(.white.opacity(0.9))
+                                .font(Theme.Typo.body(14))
+                                .foregroundStyle(Theme.Palette.muted)
                                 .multilineTextAlignment(.center)
                                 .padding(.horizontal, 32)
                         }
-                        .padding(.top, 20)
-                        
+                        .padding(.top, 12)
+
                         // Email Input
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: Theme.Space.sm) {
                             Text("Email Address")
-                                .font(.subheadline)
-                                .fontWeight(.medium)
-                                .foregroundStyle(.white)
-                            
-                            HStack {
+                                .microlabel()
+
+                            HStack(spacing: Theme.Space.sm) {
                                 Image(systemName: "envelope.fill")
-                                    .foregroundStyle(.white.opacity(0.7))
-                                
+                                    .foregroundStyle(Theme.Palette.muted)
+
                                 TextField("your.email@example.com", text: $email)
                                     .textContentType(.emailAddress)
                                     .keyboardType(.emailAddress)
@@ -69,73 +69,84 @@ struct EmailLinkSignInView: View {
                                     .focused($isEmailFocused)
                                     .submitLabel(.send)
                                     .onSubmit { sendLink() }
+                                    .foregroundStyle(Theme.Palette.text)
+                                    .tint(Theme.Palette.accent)
                             }
-                            .padding()
-                            .background(Color.white.opacity(0.2))
-                            .cornerRadius(12)
+                            .font(Theme.Typo.body(15))
+                            .padding(Theme.Space.md)
+                            .background(
+                                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                                    .fill(Theme.Palette.elevated)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                                    .strokeBorder(isEmailFocused ? Theme.Palette.accent : Theme.Palette.hairline, lineWidth: 1)
+                            )
+                            .shadow(color: isEmailFocused ? Theme.Palette.accent.opacity(0.22) : .clear, radius: 10)
+                            .animation(.easeOut(duration: 0.15), value: isEmailFocused)
                         }
                         .padding(.horizontal, 32)
-                        
-                        // How it Works
-                        VStack(alignment: .leading, spacing: 16) {
-                            Text("How it works:")
-                                .font(.subheadline)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.white)
-                            
-                            VStack(alignment: .leading, spacing: 12) {
+
+                        // How it Works — clean numbered steps
+                        VStack(alignment: .leading, spacing: Theme.Space.md) {
+                            Text("How it works")
+                                .microlabel()
+
+                            VStack(alignment: .leading, spacing: Theme.Space.md) {
                                 HowItWorksRow(
                                     number: "1",
                                     text: "Enter your email address"
                                 )
-                                
+
                                 HowItWorksRow(
                                     number: "2",
                                     text: "Check your email for the magic link"
                                 )
-                                
+
                                 HowItWorksRow(
                                     number: "3",
                                     text: "Tap the link to sign in instantly"
                                 )
                             }
                         }
+                        .lcCard(padding: Theme.Space.md)
                         .padding(.horizontal, 32)
-                        
+
                         // Error Message
                         if let error = authViewModel.errorMessage {
                             Text(error)
-                                .font(.caption)
-                                .foregroundStyle(.red)
-                                .padding(.horizontal, 32)
+                                .font(Theme.Typo.body(13))
+                                .foregroundStyle(Theme.Palette.loss)
                                 .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity)
+                                .padding(Theme.Space.sm)
+                                .background(
+                                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                                        .fill(Theme.Palette.loss.opacity(0.12))
+                                )
+                                .padding(.horizontal, 32)
                         }
-                        
+
                         // Send Link Button
                         Button {
                             sendLink()
                         } label: {
-                            HStack {
+                            HStack(spacing: Theme.Space.sm) {
                                 if authViewModel.isLoading {
                                     ProgressView()
-                                        .tint(.white)
+                                        .tint(Theme.Palette.accentInk)
                                 } else {
                                     Image(systemName: "paperplane.fill")
                                     Text("Send Sign-In Link")
-                                        .fontWeight(.semibold)
                                 }
                             }
-                            .frame(maxWidth: .infinity)
-                            .padding()
-                            .background(email.isEmpty ? Color.gray : Color.racingOrange)
-                            .foregroundStyle(.white)
-                            .cornerRadius(12)
-                            .shadow(radius: 5)
                         }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .opacity(email.isEmpty ? 0.55 : 1)
                         .disabled(authViewModel.isLoading || email.isEmpty)
                         .padding(.horizontal, 32)
-                        
-                        Spacer(minLength: 40)
+
+                        Spacer(minLength: 32)
                     }
                 }
             }
@@ -145,18 +156,18 @@ struct EmailLinkSignInView: View {
                     Button("Cancel") {
                         dismiss()
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.Palette.muted)
                 }
             }
         }
     }
-    
+
     private func sendLink() {
         isEmailFocused = false
-        
+
         Task {
             await authViewModel.sendSignInLink(to: email)
-            
+
             if authViewModel.errorMessage == nil {
                 linkSent = true
                 dismiss()
@@ -169,23 +180,27 @@ struct EmailLinkSignInView: View {
 struct HowItWorksRow: View {
     let number: String
     let text: String
-    
+
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(Color.white.opacity(0.2))
-                    .frame(width: 32, height: 32)
-                
-                Text(number)
-                    .font(.headline)
-                    .foregroundStyle(.white)
-            }
-            
+        HStack(alignment: .top, spacing: Theme.Space.md) {
+            Text(number)
+                .font(Theme.Typo.mono(13, .bold))
+                .foregroundStyle(Theme.Palette.accent)
+                .frame(width: 30, height: 30)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(Theme.Palette.elevated)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(Theme.Palette.hairline, lineWidth: 1)
+                )
+
             Text(text)
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.9))
+                .font(Theme.Typo.body(14))
+                .foregroundStyle(Theme.Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

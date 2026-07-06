@@ -70,6 +70,25 @@ enum SpeedTraceSeries {
         }
         return last.distance
     }
+
+    /// Interpolated speed (km/h) at a given session time, for the on-line head cursor.
+    /// Clamps to the series' endpoints; returns nil for an empty series.
+    static func markerSpeed(_ points: [SpeedTracePoint], at t: SessionTime) -> Double? {
+        guard let first = points.first, let last = points.last else { return nil }
+        if t <= first.t { return first.speedKmh }
+        if t >= last.t { return last.speedKmh }
+        for i in 1..<points.count {
+            let a = points[i - 1]
+            let b = points[i]
+            if t <= b.t {
+                let span = b.t - a.t
+                guard span > 0 else { return a.speedKmh }
+                let f = (t - a.t) / span
+                return a.speedKmh + (b.speedKmh - a.speedKmh) * f
+            }
+        }
+        return last.speedKmh
+    }
 }
 
 // MARK: - Chart view
@@ -90,19 +109,75 @@ struct SpeedTraceChart: View {
 
     var body: some View {
         let markerX = SpeedTraceSeries.markerDistance(series, at: replay.t)
+        let markerSpeed = SpeedTraceSeries.markerSpeed(series, at: replay.t)
+        VStack(alignment: .leading, spacing: Theme.Space.sm) {
+            HStack {
+                Text("Speed").microlabel()
+                Spacer()
+                Text("km/h · m").microlabel()
+            }
+            if series.isEmpty {
+                emptyState
+            } else {
+                chart(markerX: markerX, markerSpeed: markerSpeed)
+            }
+        }
+        .lcCard()
+    }
+
+    @ViewBuilder
+    private func chart(markerX: Double?, markerSpeed: Double?) -> some View {
         Chart {
             ForEach(series, id: \.t) { point in
+                AreaMark(
+                    x: .value("Distance", point.distance),
+                    y: .value("Speed", point.speedKmh)
+                )
+                .interpolationMethod(.catmullRom)
+                .foregroundStyle(areaFill)
                 LineMark(
                     x: .value("Distance", point.distance),
                     y: .value("Speed", point.speedKmh)
                 )
                 .interpolationMethod(.catmullRom)
-                .foregroundStyle(Color.accentColor)
+                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                .foregroundStyle(Theme.Palette.accent)
             }
             if let markerX {
                 RuleMark(x: .value("Now", markerX))
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.Palette.accent.opacity(0.8))
+            }
+            // On-line head cursor: papaya dot pinned to the current replay position.
+            if let markerX, let markerSpeed {
+                PointMark(
+                    x: .value("Now", markerX),
+                    y: .value("Speed", markerSpeed)
+                )
+                .symbolSize(60)
+                .foregroundStyle(Theme.Palette.accent)
+            }
+        }
+        .chartXAxis {
+            AxisMarks { _ in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 1))
+                    .foregroundStyle(Theme.Palette.hairline2)
+                AxisTick(stroke: StrokeStyle(lineWidth: 1))
+                    .foregroundStyle(Theme.Palette.hairline)
+                AxisValueLabel()
+                    .font(Theme.Typo.mono(9))
+                    .foregroundStyle(Theme.Palette.muted)
+            }
+        }
+        .chartYAxis {
+            AxisMarks { _ in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 1))
+                    .foregroundStyle(Theme.Palette.hairline2)
+                AxisTick(stroke: StrokeStyle(lineWidth: 1))
+                    .foregroundStyle(Theme.Palette.hairline)
+                AxisValueLabel()
+                    .font(Theme.Typo.mono(9))
+                    .foregroundStyle(Theme.Palette.muted)
             }
         }
         .chartXAxisLabel("Distance (m)")
@@ -110,5 +185,27 @@ struct SpeedTraceChart: View {
         .chartYScale(domain: .automatic(includesZero: true))
         .frame(height: 180)
         .accessibilityLabel("Speed trace, km/h versus distance")
+    }
+
+    /// Graceful placeholder when a lap has no sampled telemetry to plot.
+    private var emptyState: some View {
+        VStack(spacing: Theme.Space.xs) {
+            Text("No speed trace")
+                .font(Theme.Typo.body(13, .semibold))
+                .foregroundStyle(Theme.Palette.muted)
+            Text("This lap has no sampled telemetry yet.")
+                .font(Theme.Typo.body(11))
+                .foregroundStyle(Theme.Palette.faint)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 180)
+    }
+
+    /// Subtle papaya wash under the "your line" trace (fades to transparent at the baseline).
+    private var areaFill: LinearGradient {
+        LinearGradient(
+            colors: [Theme.Palette.accent.opacity(0.28), Theme.Palette.accent.opacity(0.02)],
+            startPoint: .top, endPoint: .bottom
+        )
     }
 }

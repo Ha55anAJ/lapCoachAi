@@ -28,7 +28,24 @@ struct AuthView: View {
     }
 }
 
-// MARK: - Login Screen (white)
+// MARK: - Papaya radial glow over the ink ground (shared auth backdrop)
+private struct AuthBackdrop: View {
+    var body: some View {
+        ZStack {
+            Theme.Palette.ink.ignoresSafeArea()
+            RadialGradient(
+                colors: [Theme.Palette.accent.opacity(0.14), .clear],
+                center: UnitPoint(x: 0.72, y: 0.0),
+                startRadius: 0,
+                endRadius: 360
+            )
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+// MARK: - Login Screen — "Welcome back"
 private struct DriverLoginView: View {
     @EnvironmentObject private var authViewModel: AuthViewModel
 
@@ -43,55 +60,25 @@ private struct DriverLoginView: View {
 
     var body: some View {
         ZStack {
-            Color.white.ignoresSafeArea()
+            AuthBackdrop()
 
-            VStack(spacing: 20) {
-                HStack {
-                    Image(systemName: "chevron.left")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(.black)
-                    Spacer()
-                    Text("DRIVER LOGIN")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(.black)
-                    Spacer()
-                    Color.clear.frame(width: 24)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 14)
+            VStack(spacing: Theme.Space.lg) {
+                Spacer(minLength: 12)
 
-                Spacer(minLength: 10)
+                // Brand + heading
+                VStack(spacing: Theme.Space.md) {
+                    BrandMark(size: 56)
 
-                // Center icon
-                ZStack {
-                    RoundedRectangle(cornerRadius: 18)
-                        .fill(Color.white)
-                        .frame(width: 92, height: 92)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 18)
-                                .stroke(Color.black.opacity(0.12), lineWidth: 2)
-                        )
-                        .shadow(color: .black.opacity(0.06), radius: 20, y: 10)
+                    Text("Welcome back")
+                        .font(Theme.Typo.display(28, .black))
+                        .foregroundStyle(Theme.Palette.text)
 
-                    Image(systemName: "gauge.with.needle")
-                        .font(.system(size: 42, weight: .bold))
-                        .foregroundStyle(Color.racingRed)
+                    Text("Your laps are waiting.")
+                        .font(Theme.Typo.body(13))
+                        .foregroundStyle(Theme.Palette.muted)
                 }
 
-                Text("ACCESS TELEMETRY")
-                    .font(.system(size: 34, weight: .black))
-                    .foregroundStyle(.black)
-
-                HStack(spacing: 8) {
-                    Image(systemName: "sparkles")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color.racingRed)
-                    Text("POWERED BY GEMINI INSIGHTS")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.black.opacity(0.55))
-                }
-
-                VStack(spacing: 14) {
+                VStack(spacing: Theme.Space.md) {
                     loginField(
                         icon: "envelope",
                         placeholder: "Driver Email",
@@ -118,79 +105,63 @@ private struct DriverLoginView: View {
                     .onSubmit { signIn() }
                 }
                 .padding(.top, 6)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, Theme.Space.lg)
 
                 HStack {
                     Spacer()
-                    Button("FORGOT PASSWORD?") {
+                    Button("Forgot password?") {
                         Task { await authViewModel.sendPasswordResetEmail(email: email.trimmed) }
                     }
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(.black)
-                    .opacity(email.trimmed.isEmpty ? 0.35 : 1)
+                    .font(Theme.Typo.body(13, .semibold))
+                    .foregroundStyle(email.trimmed.isEmpty ? Theme.Palette.faint : Theme.Palette.accent)
                     .disabled(email.trimmed.isEmpty)
                 }
-                .padding(.horizontal, 28)
+                .padding(.horizontal, Theme.Space.lg)
 
                 Button {
                     signIn()
                 } label: {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         if authViewModel.isLoading {
-                            ProgressView().tint(.white)
+                            ProgressView().tint(Theme.Palette.accentInk)
                         }
-                        Text("START ENGINE")
-                            .font(.headline.weight(.heavy))
-                            .tracking(1)
+                        Text("Sign in")
                         Image(systemName: "arrow.right")
-                            .font(.headline.weight(.heavy))
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 18)
-                    .background(Color.racingRed)
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .shadow(color: .black.opacity(0.15), radius: 18, y: 10)
                 }
-                .padding(.horizontal, 24)
+                .buttonStyle(PrimaryButtonStyle())
+                .padding(.horizontal, Theme.Space.lg)
                 .disabled(authViewModel.isLoading)
 
-                // Divider
-                HStack(spacing: 12) {
-                    Rectangle().fill(Color.black.opacity(0.12)).frame(height: 1)
-                    Text("OR CONTINUE WITH")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.black.opacity(0.45))
-                    Rectangle().fill(Color.black.opacity(0.12)).frame(height: 1)
-                }
-                .padding(.horizontal, 24)
-                .padding(.top, 6)
+                dividerLabel("OR CONTINUE WITH")
+                    .padding(.horizontal, Theme.Space.lg)
 
-                HStack(spacing: 12) {
-                    socialButton(title: "", icon: "apple.logo")
-                    socialButtonGoogle()
+                HStack(spacing: Theme.Space.md) {
+                    socialButton(icon: "apple.logo", title: "Apple")
+                    socialButton(icon: "g.circle", title: "Google")
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, Theme.Space.lg)
 
                 Spacer()
 
                 HStack(spacing: 6) {
-                    Text("New Driver?")
-                        .foregroundStyle(.black.opacity(0.6))
-                    Button("Create Account") {
+                    Text("New here?")
+                        .foregroundStyle(Theme.Palette.muted)
+                    Button("Join the grid") {
                         onCreateAccount()
                     }
-                    .foregroundStyle(Color.racingRed)
+                    .foregroundStyle(Theme.Palette.accent)
                     .fontWeight(.bold)
                 }
-                .padding(.bottom, 28)
+                .font(Theme.Typo.body(13))
+                .padding(.bottom, Theme.Space.xl)
 
                 if let error = authViewModel.errorMessage {
                     Text(error)
-                        .font(.caption)
-                        .foregroundStyle(Color.racingRed)
+                        .font(Theme.Typo.body(12))
+                        .foregroundStyle(Theme.Palette.loss)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
+                        .padding(.horizontal, Theme.Space.lg)
                         .padding(.bottom, 8)
                 }
             }
@@ -208,81 +179,49 @@ private struct DriverLoginView: View {
         showToggle: Bool,
         isPasswordVisible: Binding<Bool> = .constant(false)
     ) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .foregroundStyle(.black.opacity(0.7))
-                .frame(width: 20)
-
-            if isSecure {
-                SecureField(placeholder, text: text)
-                    .textContentType(.password)
-            } else {
-                TextField(placeholder, text: text)
-                    .textContentType(icon == "envelope" ? .emailAddress : .username)
-                    .keyboardType(keyboard)
-                    .autocapitalization(.none)
+        ZStack(alignment: .trailing) {
+            Group {
+                if isSecure {
+                    SecureField(placeholder, text: text)
+                        .textContentType(.password)
+                } else {
+                    TextField(placeholder, text: text)
+                        .textContentType(icon == "envelope" ? .emailAddress : .username)
+                        .keyboardType(keyboard)
+                        .autocapitalization(.none)
+                }
             }
+            .textFieldStyle(RacingTextFieldStyle())
 
             if showToggle {
                 Button {
                     isPasswordVisible.wrappedValue.toggle()
                 } label: {
                     Image(systemName: isPasswordVisible.wrappedValue ? "eye" : "eye.slash")
-                        .foregroundStyle(.black.opacity(0.55))
+                        .foregroundStyle(Theme.Palette.muted)
                 }
+                .padding(.trailing, 14)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 18)
-        .background(Color.white)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.black.opacity(0.18), lineWidth: 2)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func socialButton(title: String, icon: String) -> some View {
+    private func dividerLabel(_ text: String) -> some View {
+        HStack(spacing: Theme.Space.md) {
+            Rectangle().fill(Theme.Palette.hairline).frame(height: 1)
+            Text(text).microlabel()
+            Rectangle().fill(Theme.Palette.hairline).frame(height: 1)
+        }
+    }
+
+    private func socialButton(icon: String, title: String) -> some View {
         Button { }
         label: {
-            HStack {
+            HStack(spacing: 8) {
                 Image(systemName: icon)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.black)
-                if !title.isEmpty {
-                    Text(title)
-                        .foregroundStyle(.black)
-                        .fontWeight(.semibold)
-                }
+                Text(title)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
-            .background(Color.white)
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(Color.black.opacity(0.16), lineWidth: 2)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-    }
-
-    private func socialButtonGoogle() -> some View {
-        Button { }
-        label: {
-            HStack {
-                Image(systemName: "g.circle")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.black)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
-            .background(Color.white)
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(Color.black.opacity(0.16), lineWidth: 2)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
+        .buttonStyle(SecondaryButtonStyle())
     }
 
     private func signIn() {
@@ -293,7 +232,7 @@ private struct DriverLoginView: View {
     }
 }
 
-// MARK: - Sign Up (dark grid)
+// MARK: - Sign Up — "Join the grid"
 private struct JoinGridSignUpView: View {
     @EnvironmentObject private var authViewModel: AuthViewModel
 
@@ -308,154 +247,129 @@ private struct JoinGridSignUpView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            AuthBackdrop()
 
-            // subtle grid
-            gridBackground
-
-            VStack(spacing: 16) {
+            VStack(spacing: Theme.Space.md) {
                 HStack {
                     Button { onLogin() } label: {
                         Image(systemName: "chevron.left")
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .font(Theme.Typo.display(18, .semibold))
+                            .foregroundStyle(Theme.Palette.text)
                     }
                     Spacer()
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 14)
+                .padding(.horizontal, Theme.Space.lg)
+                .padding(.top, Theme.Space.md)
 
-                // logo
-                VStack(spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 18)
-                            .stroke(Color.racingRed, lineWidth: 3)
-                            .frame(width: 84, height: 84)
-                            .rotationEffect(.degrees(8))
+                // Brand + heading
+                VStack(spacing: Theme.Space.md) {
+                    BrandMark(size: 56)
 
-                        Image(systemName: "gauge.with.needle")
-                            .font(.system(size: 34, weight: .bold))
-                            .foregroundStyle(Color.racingRed)
-                    }
+                    Text("Join the grid")
+                        .font(Theme.Typo.display(28, .black))
+                        .foregroundStyle(Theme.Palette.text)
 
-                    Text("JOIN THE GRID")
-                        .font(.system(size: 36, weight: .black))
-                        .foregroundStyle(.white)
-                        .italic()
-
-                    Text("Track every turn with AI-powered\nprecision.\nStart your engine.")
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.55))
+                    Text("Track every turn with AI-powered precision.")
+                        .font(Theme.Typo.body(13))
+                        .foregroundStyle(Theme.Palette.muted)
                         .multilineTextAlignment(.center)
                 }
-                .padding(.top, 6)
 
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: Theme.Space.sm) {
                     label("EMAIL ADDRESS")
                     darkField(icon: "envelope", placeholder: "racer@example.com", text: $email, isSecure: false, showToggle: false)
 
                     label("PASSWORD")
-                    darkField(icon: "lock", placeholder: "••••••••", text: $password, isSecure: !isPasswordVisible, showToggle: true, toggle: $isPasswordVisible)
+                    darkField(icon: "lock", placeholder: "Password", text: $password, isSecure: !isPasswordVisible, showToggle: true, toggle: $isPasswordVisible)
 
                     label("CONFIRM PASSWORD")
-                    darkField(icon: "lock", placeholder: "••••••••", text: $confirmPassword, isSecure: !isConfirmVisible, showToggle: true, toggle: $isConfirmVisible)
+                    darkField(icon: "lock", placeholder: "Confirm password", text: $confirmPassword, isSecure: !isConfirmVisible, showToggle: true, toggle: $isConfirmVisible)
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, Theme.Space.lg)
 
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: Theme.Space.md) {
                     Button {
                         agreeTerms.toggle()
                     } label: {
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(Color.white.opacity(0.55), lineWidth: 2)
-                            .background(agreeTerms ? Color.racingRed : Color.clear)
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(agreeTerms ? Theme.Palette.accent : Color.clear)
                             .frame(width: 22, height: 22)
                             .overlay(
+                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .strokeBorder(agreeTerms ? Theme.Palette.accent : Theme.Palette.hairline, lineWidth: 1.5)
+                            )
+                            .overlay(
                                 Image(systemName: "checkmark")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(.white)
+                                    .font(Theme.Typo.body(11, .bold))
+                                    .foregroundStyle(Theme.Palette.accentInk)
                                     .opacity(agreeTerms ? 1 : 0)
                             )
                     }
 
                     Group {
                         Text("I agree to the ")
-                            .foregroundStyle(.white.opacity(0.65))
+                            .foregroundStyle(Theme.Palette.muted)
                         + Text("Terms of Service")
-                            .foregroundStyle(Color.racingRed)
+                            .foregroundStyle(Theme.Palette.accent)
                             .fontWeight(.bold)
                         + Text(" and ")
-                            .foregroundStyle(.white.opacity(0.65))
-                        + Text("Privacy\nPolicy")
-                            .foregroundStyle(Color.racingRed)
+                            .foregroundStyle(Theme.Palette.muted)
+                        + Text("Privacy Policy")
+                            .foregroundStyle(Theme.Palette.accent)
                             .fontWeight(.bold)
                         + Text(".")
-                            .foregroundStyle(.white.opacity(0.65))
+                            .foregroundStyle(Theme.Palette.muted)
                     }
-                    .font(.subheadline)
+                    .font(Theme.Typo.body(13))
 
                     Spacer()
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, Theme.Space.lg)
                 .padding(.top, 4)
 
                 Button {
                     signUp()
                 } label: {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         if authViewModel.isLoading {
-                            ProgressView().tint(.white)
+                            ProgressView().tint(Theme.Palette.accentInk)
                         }
-                        Text("START ENGINE")
-                            .font(.headline.weight(.heavy))
-                            .tracking(1)
+                        Text("Join the grid")
                         Image(systemName: "arrow.right")
-                            .font(.headline.weight(.heavy))
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 18)
-                    .background(Color.racingRed)
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .shadow(color: Color.racingRed.opacity(0.35), radius: 22, y: 10)
                 }
-                .padding(.horizontal, 20)
+                .buttonStyle(PrimaryButtonStyle())
+                .padding(.horizontal, Theme.Space.lg)
                 .disabled(!canSubmit)
                 .opacity(canSubmit ? 1 : 0.5)
 
-                // Divider + social
-                HStack(spacing: 12) {
-                    Rectangle().fill(Color.white.opacity(0.18)).frame(height: 1)
-                    Text("Or continue with")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.45))
-                    Rectangle().fill(Color.white.opacity(0.18)).frame(height: 1)
-                }
-                .padding(.horizontal, 20)
+                dividerLabel("OR CONTINUE WITH")
+                    .padding(.horizontal, Theme.Space.lg)
 
-                HStack(spacing: 12) {
-                    darkSocialButton(icon: "g.circle", title: "Google")
-                    darkSocialButton(icon: "apple.logo", title: "Apple")
+                HStack(spacing: Theme.Space.md) {
+                    socialButton(icon: "g.circle", title: "Google")
+                    socialButton(icon: "apple.logo", title: "Apple")
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, Theme.Space.lg)
 
                 Spacer()
 
                 HStack(spacing: 6) {
                     Text("Already have an account?")
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(Theme.Palette.muted)
                     Button("Log In") { onLogin() }
-                        .foregroundStyle(Color.racingRed)
+                        .foregroundStyle(Theme.Palette.accent)
                         .fontWeight(.bold)
                 }
-                .padding(.bottom, 22)
+                .font(Theme.Typo.body(13))
+                .padding(.bottom, Theme.Space.lg)
 
                 if let error = authViewModel.errorMessage {
                     Text(error)
-                        .font(.caption)
-                        .foregroundStyle(Color.racingRed)
+                        .font(Theme.Typo.body(12))
+                        .foregroundStyle(Theme.Palette.loss)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, Theme.Space.lg)
                         .padding(.bottom, 10)
                 }
             }
@@ -472,9 +386,7 @@ private struct JoinGridSignUpView: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(text)
-            .font(.caption.weight(.bold))
-            .foregroundStyle(.white.opacity(0.7))
+        Text(text).microlabel()
     }
 
     @ViewBuilder
@@ -486,89 +398,49 @@ private struct JoinGridSignUpView: View {
         showToggle: Bool,
         toggle: Binding<Bool> = .constant(false)
     ) -> some View {
-        HStack(spacing: 12) {
-            Spacer(minLength: 0)
-
-            if isSecure {
-                SecureField(placeholder, text: text)
-                    .textContentType(.password)
-                    .foregroundStyle(.white)
-            } else {
-                TextField(placeholder, text: text)
-                    .textContentType(icon == "envelope" ? .emailAddress : .username)
-                    .keyboardType(icon == "envelope" ? .emailAddress : .default)
-                    .autocapitalization(.none)
-                    .foregroundStyle(.white)
+        ZStack(alignment: .trailing) {
+            Group {
+                if isSecure {
+                    SecureField(placeholder, text: text)
+                        .textContentType(.password)
+                } else {
+                    TextField(placeholder, text: text)
+                        .textContentType(icon == "envelope" ? .emailAddress : .username)
+                        .keyboardType(icon == "envelope" ? .emailAddress : .default)
+                        .autocapitalization(.none)
+                }
             }
+            .textFieldStyle(RacingTextFieldStyle())
 
             if showToggle {
                 Button {
                     toggle.wrappedValue.toggle()
                 } label: {
                     Image(systemName: toggle.wrappedValue ? "eye" : "eye.slash")
-                        .foregroundStyle(.white.opacity(0.55))
+                        .foregroundStyle(Theme.Palette.muted)
                 }
-            } else {
-                Image(systemName: icon)
-                    .foregroundStyle(.white.opacity(0.5))
+                .padding(.trailing, 14)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 18)
-        .background(Color.white.opacity(0.10))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(Color.white.opacity(0.15), lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    private func darkSocialButton(icon: String, title: String) -> some View {
+    private func dividerLabel(_ text: String) -> some View {
+        HStack(spacing: Theme.Space.md) {
+            Rectangle().fill(Theme.Palette.hairline).frame(height: 1)
+            Text(text).microlabel()
+            Rectangle().fill(Theme.Palette.hairline).frame(height: 1)
+        }
+    }
+
+    private func socialButton(icon: String, title: String) -> some View {
         Button { }
         label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Image(systemName: icon)
-                    .foregroundStyle(.white.opacity(0.85))
                 Text(title)
-                    .foregroundStyle(.white.opacity(0.85))
-                    .font(.subheadline.weight(.semibold))
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
-            .background(Color.white.opacity(0.10))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .stroke(Color.white.opacity(0.14), lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-    }
-
-    private var gridBackground: some View {
-        GeometryReader { proxy in
-            let size = proxy.size
-            Path { path in
-                let spacing: CGFloat = 44
-                var y: CGFloat = 0
-                while y < size.height {
-                    path.move(to: CGPoint(x: 0, y: y))
-                    path.addLine(to: CGPoint(x: size.width, y: y))
-                    y += spacing
-                }
-
-                var x: CGFloat = 0
-                while x < size.width {
-                    path.move(to: CGPoint(x: x, y: 0))
-                    path.addLine(to: CGPoint(x: x, y: size.height))
-                    x += spacing
-                }
-            }
-            .stroke(Color.racingRed.opacity(0.18), lineWidth: 1)
-            .overlay(
-                LinearGradient(colors: [Color.black.opacity(0.2), Color.black.opacity(0.92)], startPoint: .top, endPoint: .bottom)
-            )
-        }
-        .ignoresSafeArea()
+        .buttonStyle(SecondaryButtonStyle())
     }
 
     private func signUp() {

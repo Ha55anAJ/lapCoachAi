@@ -101,7 +101,7 @@ struct MainTabView: View {
             }
             .tag(Tab.dash)
             .tabItem {
-                Label("Dash", systemImage: "squares.leading.rectangle")
+                Label("Dash", systemImage: "square.grid.2x2")
             }
 
             NavigationStack {
@@ -117,7 +117,7 @@ struct MainTabView: View {
             }
             .tag(Tab.record)
             .tabItem {
-                Label("", systemImage: "plus")
+                Label("Record", systemImage: "plus.circle.fill")
             }
 
             NavigationStack {
@@ -136,10 +136,10 @@ struct MainTabView: View {
             }
             .tag(Tab.profile)
             .tabItem {
-                Label("Profile", systemImage: "person")
+                Label("Profile", systemImage: "person.crop.circle")
             }
         }
-        .tint(.racingRed)
+        .tint(Theme.Palette.accent)
     }
 }
 
@@ -148,28 +148,115 @@ private struct ProfilePlaceholderView: View {
     @EnvironmentObject private var authViewModel: AuthViewModel
 
     var body: some View {
-        List {
-            Section("Account") {
-                if let email = authViewModel.userEmail {
-                    LabeledContent("Email", value: email)
-                }
-                LabeledContent("Mode", value: authViewModel.isAnonymous ? "Guest" : "Authenticated")
-            }
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.Space.md) {
 
-            Section {
-                if !authViewModel.isAnonymous {
-                    NavigationLink(destination: ChangePasswordView()) {
-                        Label("Change Password", systemImage: "lock.rotation")
+                // Identity — avatar, email, auth-state pill
+                HStack(spacing: Theme.Space.md) {
+                    BrandMark(size: 46)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(authViewModel.userEmail ?? "Guest rider")
+                            .font(Theme.Typo.body(15, .semibold))
+                            .foregroundStyle(Theme.Palette.text)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Text(authViewModel.isAnonymous ? "Riding as guest" : "Signed in")
+                            .font(Theme.Typo.body(11.5))
+                            .foregroundStyle(Theme.Palette.muted)
+                    }
+
+                    Spacer(minLength: Theme.Space.sm)
+
+                    Pill(text: authViewModel.isAnonymous ? "GUEST" : "AUTHED",
+                         kind: authViewModel.isAnonymous ? .warn : .live)
+                }
+                .lcCard(padding: Theme.Space.md)
+
+                // Units
+                Text("Units")
+                    .microlabel()
+                    .padding(.top, Theme.Space.xs)
+
+                HStack {
+                    Text("Speed")
+                        .font(Theme.Typo.body(13))
+                        .foregroundStyle(Theme.Palette.text)
+                    Spacer()
+                    Pill(text: "KM/H", kind: .neutral)
+                }
+                .lcCard(padding: Theme.Space.md)
+
+                // Account
+                Text("Account")
+                    .microlabel()
+                    .padding(.top, Theme.Space.xs)
+
+                VStack(spacing: 0) {
+                    if !authViewModel.isAnonymous {
+                        NavigationLink(destination: ChangePasswordView()) {
+                            HStack(spacing: Theme.Space.sm) {
+                                Image(systemName: "lock.rotation")
+                                    .font(Theme.Typo.body(14, .semibold))
+                                    .foregroundStyle(Theme.Palette.accent)
+                                Text("Change Password")
+                                    .font(Theme.Typo.body(13))
+                                    .foregroundStyle(Theme.Palette.text)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(Theme.Typo.body(12, .semibold))
+                                    .foregroundStyle(Theme.Palette.faint)
+                            }
+                            .padding(.vertical, Theme.Space.sm)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        HStack {
+                            Text("Guest sessions stay on this device.")
+                                .font(Theme.Typo.body(12.5))
+                                .foregroundStyle(Theme.Palette.muted)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, Theme.Space.sm)
                     }
                 }
+                .padding(.horizontal, Theme.Space.md)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                        .fill(Theme.Palette.carbon)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                        .strokeBorder(Theme.Palette.hairline, lineWidth: 1)
+                )
 
+                // Sign out — destructive
                 Button(role: .destructive) {
                     Task { await authViewModel.signOut() }
                 } label: {
-                    Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                    HStack(spacing: Theme.Space.sm) {
+                        Image(systemName: "rectangle.portrait.and.arrow.right")
+                        Text("Sign Out")
+                    }
+                    .font(Theme.Typo.display(15, .semibold))
+                    .foregroundStyle(Theme.Palette.loss)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, Theme.Space.md)
+                    .background(
+                        RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                            .fill(Theme.Palette.carbon)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                            .strokeBorder(Theme.Palette.loss.opacity(0.35), lineWidth: 1)
+                    )
                 }
+                .padding(.top, Theme.Space.xs)
             }
+            .padding(Theme.Space.lg)
         }
+        .background(Theme.Palette.ink)
         .navigationTitle("Profile")
     }
 }

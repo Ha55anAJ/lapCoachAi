@@ -21,12 +21,12 @@ struct ChangePasswordView: View {
     
     enum PasswordStrength: Int {
         case weak = 1, medium = 2, strong = 3
-        
+
         var color: Color {
             switch self {
-            case .weak: return .red
-            case .medium: return .orange
-            case .strong: return .green
+            case .weak: return Theme.Palette.loss
+            case .medium: return Theme.Palette.warn
+            case .strong: return Theme.Palette.gain
             }
         }
         
@@ -42,41 +42,52 @@ struct ChangePasswordView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                // Background gradient
-                LinearGradient(
-                    colors: [Color.primaryGradientStart, Color.primaryGradientEnd],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
+                // Screen ground: ink with a soft papaya glow (matches the auth mockup).
+                Theme.Palette.ink
+                    .ignoresSafeArea()
+                RadialGradient(
+                    colors: [Theme.Palette.accent.opacity(0.14), .clear],
+                    center: UnitPoint(x: 0.72, y: 0.0),
+                    startRadius: 0,
+                    endRadius: 420
                 )
                 .ignoresSafeArea()
-                
+                .allowsHitTesting(false)
+
                 ScrollView {
                     VStack(spacing: 24) {
                         // Header
-                        VStack(spacing: 8) {
+                        VStack(spacing: 10) {
                             Image(systemName: "lock.rotation")
-                                .font(.system(size: 60))
-                                .foregroundStyle(.white)
-                            
+                                .font(Theme.Typo.display(30, .semibold))
+                                .foregroundStyle(Theme.Palette.accent)
+                                .frame(width: 64, height: 64)
+                                .background(
+                                    RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                                        .fill(Theme.Palette.elevated)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                                        .strokeBorder(Theme.Palette.hairline, lineWidth: 1)
+                                )
+
                             Text("Change Password")
-                                .font(.title2)
-                                .fontWeight(.bold)
-                                .foregroundStyle(.white)
-                            
+                                .font(Theme.Typo.display(24, .bold))
+                                .foregroundStyle(Theme.Palette.text)
+
                             Text("Keep your account secure")
-                                .font(.subheadline)
-                                .foregroundStyle(.white.opacity(0.8))
+                                .font(Theme.Typo.body(14))
+                                .foregroundStyle(Theme.Palette.muted)
                         }
                         .padding(.top, 40)
-                        
+
                         // Password Fields
                         VStack(spacing: 20) {
                             // Current Password
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("Current Password")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.white.opacity(0.9))
-                                
+                                    .microlabel()
+
                                 SecureField("Enter current password", text: $currentPassword)
                                     .textFieldStyle(RacingTextFieldStyle())
                                     .textContentType(.password)
@@ -88,9 +99,8 @@ struct ChangePasswordView: View {
                             // New Password
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("New Password")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.white.opacity(0.9))
-                                
+                                    .microlabel()
+
                                 SecureField("Enter new password", text: $newPassword)
                                     .textFieldStyle(RacingTextFieldStyle())
                                     .textContentType(.newPassword)
@@ -106,14 +116,14 @@ struct ChangePasswordView: View {
                                     HStack(spacing: 4) {
                                         ForEach(0..<3, id: \.self) { index in
                                             Rectangle()
-                                                .fill(index < passwordStrength.rawValue ? passwordStrength.color : Color.white.opacity(0.3))
+                                                .fill(index < passwordStrength.rawValue ? passwordStrength.color : Theme.Palette.hairline)
                                                 .frame(height: 4)
                                                 .cornerRadius(2)
                                         }
                                     }
-                                    
+
                                     Text(passwordStrength.text)
-                                        .font(.caption)
+                                        .font(Theme.Typo.mono(11, .semibold))
                                         .foregroundStyle(passwordStrength.color)
                                 }
                             }
@@ -121,9 +131,8 @@ struct ChangePasswordView: View {
                             // Confirm New Password
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("Confirm New Password")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.white.opacity(0.9))
-                                
+                                    .microlabel()
+
                                 SecureField("Confirm new password", text: $confirmPassword)
                                     .textFieldStyle(RacingTextFieldStyle())
                                     .textContentType(.newPassword)
@@ -137,54 +146,44 @@ struct ChangePasswordView: View {
                                         Image(systemName: newPassword == confirmPassword ? "checkmark.circle.fill" : "xmark.circle.fill")
                                         Text(newPassword == confirmPassword ? "Passwords match" : "Passwords don't match")
                                     }
-                                    .font(.caption)
-                                    .foregroundStyle(newPassword == confirmPassword ? .green : .red)
+                                    .font(Theme.Typo.body(12, .medium))
+                                    .foregroundStyle(newPassword == confirmPassword ? Theme.Palette.gain : Theme.Palette.loss)
                                 }
                             }
-                            
+
                             // Password Requirements
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("Password Requirements:")
-                                    .font(.caption)
-                                    .foregroundStyle(.white.opacity(0.9))
-                                
+                                Text("Password Requirements")
+                                    .microlabel()
+
                                 PasswordRequirementRow(text: "At least 6 characters", met: newPassword.count >= 6)
                                 PasswordRequirementRow(text: "Contains uppercase letter", met: newPassword.range(of: "[A-Z]", options: .regularExpression) != nil)
                                 PasswordRequirementRow(text: "Contains number", met: newPassword.range(of: "[0-9]", options: .regularExpression) != nil)
                             }
-                            .padding()
-                            .background(Color.white.opacity(0.1))
-                            .cornerRadius(10)
-                            
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .lcCard(padding: 14)
+
                             // Error Message
                             if let error = authViewModel.errorMessage {
                                 Text(error)
-                                    .font(.caption)
-                                    .foregroundStyle(.red)
+                                    .font(Theme.Typo.body(12, .medium))
+                                    .foregroundStyle(Theme.Palette.loss)
                                     .padding(.horizontal)
                                     .multilineTextAlignment(.center)
                             }
-                            
+
                             // Change Password Button
                             Button {
                                 handleChangePassword()
                             } label: {
-                                HStack {
-                                    if authViewModel.isLoading {
-                                        ProgressView()
-                                            .tint(.white)
-                                    } else {
-                                        Text("Change Password")
-                                            .fontWeight(.semibold)
-                                    }
+                                if authViewModel.isLoading {
+                                    ProgressView()
+                                        .tint(Theme.Palette.accentInk)
+                                } else {
+                                    Text("Change Password")
                                 }
-                                .frame(maxWidth: .infinity)
-                                .padding()
-                                .background(isFormValid ? Color.racingBlue : Color.gray)
-                                .foregroundStyle(.white)
-                                .cornerRadius(12)
-                                .shadow(radius: 5)
                             }
+                            .buttonStyle(PrimaryButtonStyle())
                             .disabled(!isFormValid || authViewModel.isLoading)
                         }
                         .padding(.horizontal, 32)
@@ -197,7 +196,7 @@ struct ChangePasswordView: View {
                     Button("Cancel") {
                         dismiss()
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.Palette.accent)
                 }
             }
             .alert("Password Changed", isPresented: $showSuccessAlert) {
@@ -264,12 +263,12 @@ struct PasswordRequirementRow: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: met ? "checkmark.circle.fill" : "circle")
-                .font(.caption)
-                .foregroundStyle(met ? .green : .white.opacity(0.5))
-            
+                .font(Theme.Typo.body(12))
+                .foregroundStyle(met ? Theme.Palette.gain : Theme.Palette.muted)
+
             Text(text)
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.9))
+                .font(Theme.Typo.body(12))
+                .foregroundStyle(met ? Theme.Palette.text : Theme.Palette.muted)
         }
     }
 }

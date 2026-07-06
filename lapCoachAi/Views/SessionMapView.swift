@@ -67,6 +67,8 @@ private struct SessionMapContentView: View {
 
     var body: some View {
         content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.Palette.ink)
             .navigationTitle("Session Map")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { viewModel.load() }
@@ -134,9 +136,10 @@ private struct SessionMapContentView: View {
 
     private func readyContent(_ rendered: RenderedLap) -> some View {
         ScrollView {
-            VStack(spacing: 12) {
-                lapPicker
+            VStack(spacing: Theme.Space.md) {
+                lapHeader
 
+                // Elevated hero: satellite line with a speed legend + hairline frame.
                 TrackMapView(
                     rendered: rendered,
                     comparison: viewModel.comparisonRendered,
@@ -144,7 +147,13 @@ private struct SessionMapContentView: View {
                     buckets: 7
                 )
                 .frame(minHeight: 320)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .overlay(alignment: .bottomLeading) { speedLegend }
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                        .strokeBorder(Theme.Palette.hairline, lineWidth: 1)
+                )
+                .shadow(color: .black.opacity(0.3), radius: 16, y: 8)
 
                 readout
 
@@ -164,19 +173,32 @@ private struct SessionMapContentView: View {
                     NavigationLink {
                         CoachingView(session: session, analysis: viewModel, container: container)
                     } label: {
-                        Label("Coaching", systemImage: "brain.head.profile")
-                            .font(.headline)
-                            .foregroundStyle(Color.racingBlue)
-                            .frame(maxWidth: .infinity)
-                            .padding()
-                            .background(Color.gray.opacity(0.15))
-                            .cornerRadius(12)
+                        HStack(spacing: Theme.Space.sm) {
+                            Image(systemName: "brain.head.profile")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(Theme.Palette.accent)
+                            Text("Coaching")
+                                .font(Theme.Typo.display(15, .semibold))
+                                .foregroundStyle(Theme.Palette.text)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(Theme.Palette.accent)
+                        }
+                        .lcCard()
+                        .overlay(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                .fill(Theme.Palette.accent)
+                                .frame(width: 3)
+                                .padding(.vertical, 10)
+                        }
                     }
+                    .buttonStyle(.plain)
 
                     videoSection
                 }
             }
-            .padding()
+            .padding(Theme.Space.md)
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [UTType.movie], allowsMultipleSelection: false) { result in
             guard case let .success(urls) = result, let picked = urls.first else { return }
@@ -193,6 +215,23 @@ private struct SessionMapContentView: View {
         }
     }
 
+    /// Speed-ramp key, pinned bottom-left over the imagery (dark chip → white text is correct here).
+    private var speedLegend: some View {
+        HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(Theme.Gradients.speed)
+                .frame(width: 22, height: 5)
+            Text("SLOW → FAST")
+                .font(Theme.Typo.body(8.5, .bold))
+                .tracking(1)
+                .foregroundStyle(.white)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(.black.opacity(0.5), in: Capsule())
+        .padding(Theme.Space.sm)
+    }
+
     /// Video review / import / align (SP5). One clip per session; review reuses the replay head.
     @ViewBuilder private var videoSection: some View {
         let _ = videoReloadToken   // re-render after an import/align
@@ -206,17 +245,46 @@ private struct SessionMapContentView: View {
                     videoReloadToken += 1
                 }
             } label: {
-                Label(clip.aligned ? "Re-align video" : "Align video — not synced yet",
-                      systemImage: "slider.horizontal.3")
-                    .font(.subheadline).foregroundStyle(.orange)
+                HStack(spacing: Theme.Space.sm) {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(clip.aligned ? Theme.Palette.accent : Theme.Palette.warn)
+                    Text(clip.aligned ? "Re-align video" : "Align video — not synced yet")
+                        .font(Theme.Typo.body(13, .semibold))
+                        .foregroundStyle(clip.aligned ? Theme.Palette.text : Theme.Palette.warn)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Theme.Palette.muted)
+                }
+                .lcCard()
             }
+            .buttonStyle(.plain)
         } else {
             Button { showImporter = true } label: {
-                Label("Add video", systemImage: "video.badge.plus")
-                    .font(.headline).foregroundStyle(Color.racingBlue)
-                    .frame(maxWidth: .infinity).padding()
-                    .background(Color.gray.opacity(0.15)).cornerRadius(12)
+                HStack(spacing: Theme.Space.sm) {
+                    Image(systemName: "video.badge.plus")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Theme.Palette.accent)
+                    Text("Add video")
+                        .font(Theme.Typo.display(15, .semibold))
+                        .foregroundStyle(Theme.Palette.text)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Theme.Palette.accent)
+                }
+                .lcCard()
             }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// Top header: the lap selector styled as a neutral menu pill, trailing.
+    private var lapHeader: some View {
+        HStack {
+            Spacer()
+            lapPicker
         }
     }
 
@@ -232,94 +300,158 @@ private struct SessionMapContentView: View {
             }
         }
         .pickerStyle(.menu)
+        .tint(Theme.Palette.text)
+        .font(Theme.Typo.mono(12, .bold))
+        .padding(.horizontal, Theme.Space.sm)
+        .padding(.vertical, Theme.Space.xs)
+        .background(Theme.Palette.elevated, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                .strokeBorder(Theme.Palette.hairline, lineWidth: 1)
+        )
     }
+
+    // MARK: HUD readout strip
 
     private var readout: some View {
         let point = replay.current
-        return HStack(spacing: 32) {
-            VStack(spacing: 2) {
-                Text("SPEED").font(.caption2).foregroundStyle(.secondary)
-                Text(ReplayReadout.speedText(metersPerSecond: point?.speed ?? -1))
-                    .font(.title3.monospacedDigit().bold())
-            }
-            VStack(spacing: 2) {
-                Text("SECTOR").font(.caption2).foregroundStyle(.secondary)
-                Text(point.map { ReplayReadout.sectorText($0.sector) } ?? "—")
-                    .font(.title3.monospacedDigit().bold())
-            }
+        return HStack(spacing: 0) {
+            hudMetric(
+                label: "SPEED",
+                value: ReplayReadout.speedText(metersPerSecond: point?.speed ?? -1),
+                tint: Theme.Palette.live
+            )
+            hudDivider
+            hudMetric(
+                label: "SECTOR",
+                value: point.map { ReplayReadout.sectorText($0.sector) } ?? "—",
+                tint: Theme.Palette.text
+            )
             if let compLap = viewModel.comparisonLapNumber {
-                VStack(spacing: 2) {
-                    Text("VS LAP").font(.caption2).foregroundStyle(.secondary)
-                    Text("\(compLap)")
-                        .font(.title3.monospacedDigit().bold())
-                        .foregroundStyle(.secondary)
-                }
+                hudDivider
+                hudMetric(label: "VS LAP", value: "\(compLap)", tint: Theme.Palette.muted)
             }
         }
+        .lcCard(padding: Theme.Space.md)
     }
+
+    private func hudMetric(label: String, value: String, tint: Color) -> some View {
+        VStack(spacing: 4) {
+            Text(label).microlabel()
+            Text(value)
+                .font(Theme.Typo.mono(20, .bold))
+                .foregroundStyle(tint)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var hudDivider: some View {
+        Rectangle()
+            .fill(Theme.Palette.hairline)
+            .frame(width: 1, height: 30)
+    }
+
+    // MARK: Transport control bar
 
     private func transportControls(_ rendered: RenderedLap) -> some View {
         // Defensive: an analyzable lap always has lapStart < lapEnd, but keep the
         // Slider range non-empty regardless.
         let upper = max(rendered.lapEnd, rendered.lapStart + 0.001)
-        return VStack(spacing: 8) {
+        return VStack(spacing: Theme.Space.sm) {
             Slider(
                 value: Binding(get: { replay.t }, set: { replay.seek(to: $0) }),
                 in: rendered.lapStart...upper
             )
-            HStack(spacing: 20) {
+            .tint(Theme.Palette.accent)
+
+            HStack(spacing: Theme.Space.md) {
+                // Solid papaya transport disc — the single action accent in the control bar.
                 Button {
                     replay.isPlaying ? replay.pause() : replay.play()
                 } label: {
-                    Image(systemName: replay.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.largeTitle)
+                    Image(systemName: replay.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 16, weight: .black))
+                        .foregroundStyle(Theme.Palette.accentInk)
+                        .frame(width: 46, height: 46)
+                        .background(Theme.Gradients.accentButton, in: Circle())
+                        .shadow(color: Theme.Palette.accent.opacity(0.45), radius: 10, y: 4)
                 }
 
+                // 1× / 2× rate chip — outlined in accent while boosted, neutral at 1×.
                 Button {
                     replay.rate = (replay.rate == 1 ? 2 : 1)   // 1× / 2× only
                 } label: {
                     Text(replay.rate == 1 ? "1×" : "2×")
-                        .font(.headline.monospaced())
-                        .frame(width: 44, height: 32)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        .font(Theme.Typo.mono(15, .bold))
+                        .foregroundStyle(replay.rate == 1 ? Theme.Palette.muted : Theme.Palette.accent)
+                        .frame(width: 46, height: 34)
+                        .background(
+                            Theme.Palette.elevated,
+                            in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                                .strokeBorder(
+                                    replay.rate == 1 ? Theme.Palette.hairline : Theme.Palette.accent.opacity(0.5),
+                                    lineWidth: 1
+                                )
+                        )
                 }
 
                 Spacer()
 
                 Text(replay.t.formattedTime())
-                    .font(.body.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(Theme.Typo.mono(15))
+                    .foregroundStyle(Theme.Palette.muted)
             }
         }
+        .lcCard()
     }
 
     // MARK: Sector-time table (SP2's quantitative lap-vs-lap comparison)
 
     private var sectorTable: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("SECTOR TIMES").font(.caption2).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            Text("SECTOR TIMES").microlabel()
+
+            HStack {
+                Text("LAP").frame(width: 56, alignment: .leading)
+                Text("S1").frame(maxWidth: .infinity, alignment: .trailing)
+                Text("S2").frame(maxWidth: .infinity, alignment: .trailing)
+                Text("S3").frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .font(Theme.Typo.body(9, .bold))
+            .tracking(1)
+            .foregroundStyle(Theme.Palette.muted)
+
             ForEach(viewModel.sectorTable, id: \.lap) { row in
-                HStack {
-                    Text("Lap \(row.lap)").frame(width: 64, alignment: .leading)
-                    sectorCell(row.times.s1)
-                    sectorCell(row.times.s2)
-                    sectorCell(row.times.s3)
+                VStack(spacing: Theme.Space.xs) {
+                    HStack {
+                        Text("Lap \(row.lap)")
+                            .frame(width: 56, alignment: .leading)
+                            .foregroundStyle(Theme.Palette.muted)
+                        sectorCell(row.times.s1)
+                        sectorCell(row.times.s2)
+                        sectorCell(row.times.s3)
+                    }
+                    .font(Theme.Typo.mono(12))
+                    .foregroundStyle(Theme.Palette.text)
+                    Divider().overlay(Theme.Palette.hairline2)
                 }
-                .font(.caption.monospacedDigit())
             }
             if let ideal = viewModel.idealLap {
-                Divider()
                 HStack {
-                    Text("Ideal").frame(width: 64, alignment: .leading)
+                    Text("Ideal").frame(width: 56, alignment: .leading)
                     sectorCell(ideal.s1)
                     sectorCell(ideal.s2)
                     sectorCell(ideal.s3)
                 }
-                .font(.caption.monospacedDigit().bold())
-                .foregroundStyle(Color.accentColor)
+                .font(Theme.Typo.mono(12, .bold))
+                .foregroundStyle(Theme.Palette.accent)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .lcCard()
     }
 
     private func sectorCell(_ seconds: Double?) -> some View {
@@ -380,7 +512,7 @@ struct TrackMapView: View {
             Map(position: $position) {
                 // Wide dark casing beneath the colored line for contrast on imagery.
                 MapPolyline(coordinates: rendered.smoothed)
-                    .stroke(.black.opacity(0.55), lineWidth: 8)
+                    .stroke(.black.opacity(0.55), lineWidth: 9)
 
                 // Subdued dashed comparison line (session best), visually subordinate.
                 if let comparison {
@@ -396,16 +528,20 @@ struct TrackMapView: View {
                     MapPolyline(coordinates: run.coordinates)
                         .stroke(
                             SpeedColorRamp.color(bucket: run.bucket, buckets: buckets),
-                            lineWidth: 5
+                            lineWidth: 6
                         )
                 }
 
-                // Static sector-gate markers.
+                // Static sector-gate markers: S/F is a solid disc, splits are hollow rings.
                 ForEach(sectorMarkers) { marker in
                     Annotation(marker.label, coordinate: marker.coordinate) {
                         ZStack {
-                            Circle().fill(.black).frame(width: 12, height: 12)
-                            Circle().strokeBorder(.white, lineWidth: 2).frame(width: 12, height: 12)
+                            Circle()
+                                .fill(marker.label == "S/F" ? Color.white : Color.black.opacity(0.65))
+                                .frame(width: 12, height: 12)
+                            Circle()
+                                .strokeBorder(marker.label == "S/F" ? Color.black : Color.white, lineWidth: 2)
+                                .frame(width: 12, height: 12)
                         }
                     }
                 }
@@ -413,12 +549,14 @@ struct TrackMapView: View {
             .mapStyle(.imagery)
             .overlay {
                 // Replay dot — outside MapContent, repositioned each frame via MapProxy.
+                // Papaya ring marks "you" on your line; white core keeps it legible on imagery.
                 if let replayPoint,
                    let pt = proxy.convert(replayPoint.coordinate, to: .local) {
                     Circle()
                         .fill(.white)
-                        .frame(width: 16, height: 16)
-                        .overlay(Circle().stroke(.black, lineWidth: 2))
+                        .frame(width: 15, height: 15)
+                        .overlay(Circle().strokeBorder(Theme.Palette.accent, lineWidth: 3))
+                        .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
                         .position(pt)
                         .allowsHitTesting(false)
                 }

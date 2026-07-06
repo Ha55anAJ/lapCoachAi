@@ -34,32 +34,74 @@ struct DeltaStripChart: View {
     let headStation: Double?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
             HStack {
-                Text("DELTA vs BEST").font(.caption2).foregroundStyle(.secondary)
+                Text("DELTA vs BEST").microlabel()
                 Spacer()
                 if let delta, let s = headStation {
-                    Text(DeltaSeries.readout(delta, atStation: s))
-                        .font(.caption.monospacedDigit().bold())
-                        .foregroundStyle(DeltaSeries.readout(delta, atStation: s).hasPrefix("-") ? Color.green : Color.red)
+                    let readout = DeltaSeries.readout(delta, atStation: s)
+                    Text(readout)
+                        .font(Theme.Typo.mono(14, .bold))
+                        .foregroundStyle(readout.hasPrefix("-") ? Theme.Palette.gain : Theme.Palette.loss)
                 }
             }
             if let delta, !delta.grid.isEmpty {
                 Chart {
+                    // Gain wash (green, clamped below zero) — fades toward the zero line
+                    ForEach(DeltaSeries.points(delta), id: \.s) { p in
+                        AreaMark(
+                            x: .value("Distance", p.s),
+                            yStart: .value("Zero", 0),
+                            yEnd: .value("Delta", min(p.dt, 0))
+                        )
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [Theme.Palette.gain.opacity(0.04), Theme.Palette.gain.opacity(0.30)],
+                                startPoint: .top, endPoint: .bottom
+                            )
+                        )
+                    }
+                    // Loss wash (red, clamped above zero) — fades toward the zero line
+                    ForEach(DeltaSeries.points(delta), id: \.s) { p in
+                        AreaMark(
+                            x: .value("Distance", p.s),
+                            yStart: .value("Zero", 0),
+                            yEnd: .value("Delta", max(p.dt, 0))
+                        )
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [Theme.Palette.loss.opacity(0.30), Theme.Palette.loss.opacity(0.04)],
+                                startPoint: .top, endPoint: .bottom
+                            )
+                        )
+                    }
+                    // Delta trace, tinted gain/loss by sign
                     ForEach(DeltaSeries.points(delta), id: \.s) { p in
                         LineMark(x: .value("Distance", p.s), y: .value("Delta", p.dt))
-                            .foregroundStyle(p.dt <= 0 ? Color.green : Color.red)
+                            .foregroundStyle(p.dt <= 0 ? Theme.Palette.gain : Theme.Palette.loss)
+                            .lineStyle(StrokeStyle(lineWidth: 2))
                     }
-                    RuleMark(y: .value("Zero", 0)).foregroundStyle(.secondary.opacity(0.4))
+                    // Zero baseline
+                    RuleMark(y: .value("Zero", 0))
+                        .foregroundStyle(Theme.Palette.hairline)
+                        .lineStyle(StrokeStyle(lineWidth: 1))
+                    // Replay head cursor (papaya — "your line" position)
                     if let s = headStation {
-                        RuleMark(x: .value("Head", s)).foregroundStyle(.primary.opacity(0.5))
+                        RuleMark(x: .value("Head", s))
+                            .foregroundStyle(Theme.Palette.accent)
+                            .lineStyle(StrokeStyle(lineWidth: 1.5))
                     }
                 }
+                .chartXAxis(.hidden)
+                .chartYAxis(.hidden)
                 .frame(height: 90)
             } else {
-                Text("Select another lap to compare").font(.caption).foregroundStyle(.secondary)
+                Text("Select another lap to compare")
+                    .font(Theme.Typo.body(13))
+                    .foregroundStyle(Theme.Palette.muted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .lcCard()
     }
 }

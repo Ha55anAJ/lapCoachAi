@@ -1,5 +1,5 @@
 // CornerBreakdownView.swift
-// LapCoachAI (SP3a) — corner-by-corner breakdown table under the Session Map. The pure
+// LapCoachAI (SP3a) — corner-by-corner breakdown under the Session Map. The pure
 // CornerRowModel carries all formatting (unit-tested); the View just lays rows out. Spec §6.
 
 import SwiftUI
@@ -60,30 +60,97 @@ struct CornerBreakdownView: View {
         return parts.joined(separator: " · ")
     }
 
+    /// Delta sign → semantic pill kind: leading/faster (negative) reads gain, lost time reads
+    /// loss, and a missing delta ("—") stays neutral. Mirrors CornerRowModel.deltaText formatting.
+    private func deltaKind(_ text: String) -> Pill.Kind {
+        if text == "—" { return .neutral }
+        return text.hasPrefix("+") ? .loss : .gain
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("CORNERS").font(.caption2).foregroundStyle(.secondary)
-            if rows.isEmpty {
-                Text("No corners detected").font(.caption).foregroundStyle(.secondary)
-            } else {
-                ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack {
-                            Text(row.title).frame(width: 84, alignment: .leading)
-                            Text(row.minSpeedText).frame(maxWidth: .infinity, alignment: .trailing)
-                            Text(row.radiusText).frame(width: 72, alignment: .trailing)
-                                .foregroundStyle(row.underResolved ? .secondary : .primary)
-                            Text(row.deltaText).frame(width: 64, alignment: .trailing)
-                                .foregroundStyle(row.deltaText.hasPrefix("+") ? Color.red : Color.green)
-                        }
-                        .font(.caption.monospacedDigit())
-                        // SP3b: per-corner G / grip / braking-onset when IMU dynamics are available.
-                        if i < viewModel.corners.count, let g = gLine(cornerIndex: viewModel.corners[i].index) {
-                            Text(g).font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
+        let rows = rows
+        VStack(alignment: .leading, spacing: Theme.Space.sm) {
+            HStack {
+                Text("Corners").microlabel()
+                Spacer()
+                if !rows.isEmpty {
+                    Pill(text: "\(rows.count)", kind: .neutral)
                 }
             }
+
+            if rows.isEmpty {
+                VStack(spacing: Theme.Space.xs) {
+                    Text("🏁")
+                        .font(.system(size: 26))
+                        .opacity(0.9)
+                    Text("No corners detected")
+                        .font(Theme.Typo.display(15, .bold))
+                        .foregroundStyle(Theme.Palette.text)
+                    Text("Corners appear after a clean lap is analysed.")
+                        .font(Theme.Typo.body(12.5))
+                        .foregroundStyle(Theme.Palette.muted)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+                .lcCard(padding: Theme.Space.lg)
+            } else {
+                ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                    cornerCard(index: i, row: row)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// One corner rendered as a card: turn/side title + delta pill, a min-vs-best / radius metric
+    /// row, and the optional IMU dynamics as a muted secondary line.
+    @ViewBuilder
+    private func cornerCard(index i: Int, row: CornerRowModel) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.sm) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(row.title)
+                    .font(Theme.Typo.display(16, .bold))
+                    .foregroundStyle(Theme.Palette.text)
+                Spacer()
+                Pill(text: row.deltaText, kind: deltaKind(row.deltaText))
+            }
+
+            HStack(alignment: .top, spacing: Theme.Space.md) {
+                metric("Min speed", row.minSpeedText, color: Theme.Palette.text)
+                metric("Best", row.bestText, color: Theme.Palette.ideal)
+                metric("Radius", row.radiusText,
+                       color: row.underResolved ? Theme.Palette.muted : Theme.Palette.text)
+            }
+
+            // SP3b: per-corner G / grip / braking-onset when IMU dynamics are available.
+            if i < viewModel.corners.count, let g = gLine(cornerIndex: viewModel.corners[i].index) {
+                Rectangle()
+                    .fill(Theme.Palette.hairline2)
+                    .frame(height: 1)
+                HStack(spacing: Theme.Space.xs) {
+                    Text("IMU").microlabel()
+                    Text(g)
+                        .font(Theme.Typo.mono(11))
+                        .foregroundStyle(Theme.Palette.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .lcCard()
+    }
+
+    /// A labelled telemetry column: uppercase micro-label over a tabular-mono value.
+    @ViewBuilder
+    private func metric(_ label: String, _ value: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).microlabel()
+            Text(value)
+                .font(Theme.Typo.mono(12.5, .semibold))
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -19,11 +19,22 @@ struct VideoReviewPanel: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("VIDEO").font(.caption2).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: Theme.Space.sm) {
+            HStack(spacing: Theme.Space.sm) {
+                Text("VIDEO").microlabel()
+                Spacer(minLength: 0)
+                Pill(text: "● IN SYNC", kind: .live)
+            }
+
             VideoPlayer(player: player)
                 .frame(minHeight: 200)
-                .cornerRadius(12)
+                .background(Theme.Palette.carbon)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                        .strokeBorder(Theme.Palette.hairline, lineWidth: 1)
+                )
+                .shadow(color: .black.opacity(0.28), radius: 14, y: 8)
         }
         .onChange(of: replay.isPlaying) { _, playing in sync(force: true, play: playing) }
         .onChange(of: replay.t) { _, _ in sync(force: !replay.isPlaying, play: replay.isPlaying) }
