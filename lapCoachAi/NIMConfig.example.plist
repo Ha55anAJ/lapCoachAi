@@ -4,4 +4,6 @@
   <key>baseURL</key><string>https://integrate.api.nvidia.com/v1</string>
   <key>apiKey</key><string></string>
   <key>model</key><string>meta/llama-3.1-70b-instruct</string>
+  <!-- Optional: a NIM vision (VLM) model enables the per-corner Visual Read. Leave empty to disable. -->
+  <key>visionModel</key><string>meta/llama-3.2-11b-vision-instruct</string>
 </dict></plist>

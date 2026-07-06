@@ -56,6 +56,7 @@ private struct SessionMapContentView: View {
     @StateObject private var replay = ReplayController()
     @State private var showImporter = false
     @State private var videoReloadToken = 0
+    @StateObject private var visionVM = VisionViewModel(analyzer: VisionAnalyzer.make())
 
     init(session: LapSession, container: ModelContainer) {
         self.session = session
@@ -196,6 +197,8 @@ private struct SessionMapContentView: View {
                     .buttonStyle(.plain)
 
                     videoSection
+
+                    cornerVisionSection
                 }
             }
             .padding(Theme.Space.md)
@@ -230,6 +233,18 @@ private struct SessionMapContentView: View {
         .padding(.vertical, 5)
         .background(.black.opacity(0.5), in: Capsule())
         .padding(Theme.Space.sm)
+    }
+
+    /// SP6 Visual Read — per-corner VLM analysis of the onboard frame. Only when a synced clip exists
+    /// AND a vision model is configured (VisionAnalyzer.make() non-nil).
+    @ViewBuilder private var cornerVisionSection: some View {
+        let _ = videoReloadToken
+        let lib = VideoLibrary(context: container.mainContext)
+        if visionVM.isAvailable,
+           let clip = lib.clip(forSession: session.id), let url = lib.resolveURL(clip) {
+            CornerVisionSection(viewModel: viewModel, visionVM: visionVM,
+                                videoURL: url, offset: clip.offsetSeconds, duration: clip.durationSeconds)
+        }
     }
 
     /// Video review / import / align (SP5). One clip per session; review reuses the replay head.

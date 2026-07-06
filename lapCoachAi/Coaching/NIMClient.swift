@@ -5,14 +5,16 @@
 import Foundation
 
 struct NIMConfig: Equatable {
-    var baseURL: String; var apiKey: String; var model: String
+    var baseURL: String; var apiKey: String; var model: String; var visionModel: String? = nil
     static func load(bundle: Bundle = .main) -> NIMConfig? {
         guard let url = bundle.url(forResource: "NIMConfig", withExtension: "plist"),
               let d = try? Data(contentsOf: url),
               let p = try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any],
               let base = p["baseURL"] as? String, let key = p["apiKey"] as? String, let model = p["model"] as? String,
               !key.isEmpty else { return nil }
-        return NIMConfig(baseURL: base, apiKey: key, model: model)
+        // Optional vision (VLM) model — absent/empty disables the per-corner Visual Read.
+        let vision = (p["visionModel"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        return NIMConfig(baseURL: base, apiKey: key, model: model, visionModel: vision)
     }
 }
 
