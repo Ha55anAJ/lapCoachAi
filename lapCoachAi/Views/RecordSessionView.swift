@@ -72,6 +72,29 @@ struct RecordSessionView: View {
         .padding(.top, 8)
     }
 
+    // MARK: Film-this-run toggle (SP5 phone capture)
+
+    private var filmToggle: some View {
+        Toggle(isOn: $sessionViewModel.filmThisRun) {
+            HStack(spacing: 10) {
+                Image(systemName: "video.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.Palette.live)
+                    .frame(width: 34, height: 34)
+                    .background(Theme.Palette.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Film this run")
+                        .font(Theme.Typo.body(13.5, .semibold))
+                        .foregroundStyle(Theme.Palette.text)
+                    Text("Rear camera, auto-synced for review & AI")
+                        .font(Theme.Typo.body(11))
+                        .foregroundStyle(Theme.Palette.muted)
+                }
+            }
+        }
+        .tint(Theme.Palette.accent)
+    }
+
     // MARK: Free Ride (primary path)
 
     private var freeRideCard: some View {
@@ -97,6 +120,8 @@ struct RecordSessionView: View {
             // SP4: last session's coaching, surfaced before the next run.
             PreSessionBriefingView(container: PersistenceController.shared.container,
                                    userId: FirebaseManager.shared.userId)
+
+            filmToggle
 
             Button {
                 sessionViewModel.beginFreeRide()
@@ -151,6 +176,8 @@ struct RecordSessionView: View {
                     .font(Theme.Typo.body(13, .semibold))
                     .foregroundStyle(Theme.Palette.accent)
             }
+
+            filmToggle
 
             Button {
                 sessionViewModel.requestLocationPermission()

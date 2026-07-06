@@ -8,6 +8,7 @@ import Combine
 import SwiftUI
 import SwiftData
 import CoreLocation
+import AVFoundation
 
 @MainActor
 final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
@@ -31,6 +32,9 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
     @Published var currentLocation: CLLocation?
     @Published var totalDistance: Double = 0.0   // whole-session odometer in metres (survives lap resets)
 
+    /// User opted to film this run on the phone (rear camera) alongside telemetry (SP5).
+    @Published var filmThisRun: Bool = false
+
     /// Delta of the running lap vs the session best (0 until a best exists).
     var deltaVsBest: Double {
         guard bestLapTime > 0 else { return 0 }
@@ -43,6 +47,8 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
     private var trackStore: TrackStore?
     private var isConfigured = false
     private var lastLoc: CLLocation?   // previous live fix, for the odometer
+    private var videoRecorder: SessionVideoRecorder?           // SP5 phone capture (nil unless filming)
+    private var pendingCaptureTarget: (id: UUID, anchor: Double?)?
 
     init() {}
 
@@ -107,6 +113,7 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
         resetLiveState()
         errorMessage = nil
         coordinator?.start(track: track, userId: FirebaseManager.shared.userId)
+        if filmThisRun { startPhoneCapture() }
         print("[SessionVM] Start requested for \(track.name)")
     }
 
@@ -121,8 +128,10 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
     func saveSession() async {
         // Stop finalizes the partial lap, flushes the writer, and persists the
         // session row via SessionStore. Empty-lap sessions are still saved (spec §11).
+        let target = currentSession.map { (id: $0.id, anchor: $0.anchorUptime) }
         await coordinator?.stop()
         fetchAllSessions()
+        finishPhoneCapture(register: target)
         errorMessage = nil
         print("[SessionVM] Session finalized & saved")
     }
@@ -130,11 +139,62 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
     func cancelSession() {
         Task {
             await coordinator?.cancel()
+            discardPhoneCapture()
             resetLiveState()
             isRecording = false
             errorMessage = nil
             print("[SessionVM] Session cancelled")
         }
+    }
+
+    // MARK: - Phone capture (SP5, optional — only when `filmThisRun`)
+
+    /// Begin isolated rear-camera capture. Camera faults never touch the telemetry run.
+    private func startPhoneCapture() {
+        let rec = SessionVideoRecorder()
+        rec.onFinish = { [weak self] name, up in self?.registerPhoneClip(relativePath: name, startUptime: up) }
+        videoRecorder = rec
+        AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
+            Task { @MainActor in
+                if granted { rec.start() } else { self?.videoRecorder = nil }
+            }
+        }
+    }
+
+    /// Stop capture on save; the recorder's async onFinish registers the clip against `target`.
+    private func finishPhoneCapture(register target: (id: UUID, anchor: Double?)?) {
+        guard let rec = videoRecorder else { return }
+        pendingCaptureTarget = target
+        rec.stop()
+    }
+
+    private func registerPhoneClip(relativePath: String, startUptime: Double) {
+        let fileURL = VideoLibrary.videosDir().appendingPathComponent(relativePath)
+        guard let target = pendingCaptureTarget, let anchor = target.anchor else {
+            try? FileManager.default.removeItem(at: fileURL)   // no anchor → unsyncable; drop it
+            pendingCaptureTarget = nil; videoRecorder = nil; return
+        }
+        pendingCaptureTarget = nil
+        videoRecorder = nil
+        // videoTime = 0 at the frame that was captured at firstFrameSessionTime.
+        let offset = VideoSync.offsetFromCapture(firstFrameSessionTime: startUptime - anchor)
+        let ctx = mainContext
+        Task { @MainActor in
+            let duration = (try? await AVURLAsset(url: fileURL).load(.duration).seconds) ?? 0
+            VideoLibrary(context: ctx).set(sessionId: target.id, relativePath: relativePath,
+                                           offsetSeconds: offset, durationSeconds: duration,
+                                           source: .phone, aligned: false)
+        }
+    }
+
+    /// Stop + delete the orphan clip when a run is discarded.
+    private func discardPhoneCapture() {
+        guard let rec = videoRecorder else { return }
+        rec.onFinish = { [weak self] name, _ in
+            try? FileManager.default.removeItem(at: VideoLibrary.videosDir().appendingPathComponent(name))
+            self?.videoRecorder = nil
+        }
+        rec.stop()
     }
 
     // MARK: - Query API
