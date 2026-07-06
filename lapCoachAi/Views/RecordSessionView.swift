@@ -1,5 +1,6 @@
 // RecordSessionView.swift
 // LapCoachAI - GPS session recording with track selection (recording foundation)
+// UI revamp: instrument-grade Live HUD + record entry on the Theme design system.
 
 import SwiftUI
 import MapKit
@@ -14,214 +15,171 @@ struct RecordSessionView: View {
     @State private var showTrackSelection = false
     @State private var navigateToTelemetry = false
 
+    private var savedTrack: TrackModel? {
+        guard let track = sessionViewModel.selectedTrack, displayCoordinate(for: track) != nil else { return nil }
+        return track
+    }
+
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Theme.Palette.ink.ignoresSafeArea()
 
-            VStack(spacing: 32) {
-                // Header
-                VStack(spacing: 8) {
-                    Image(systemName: "record.circle")
-                        .font(.system(size: 60))
-                        .foregroundColor(.red)
+            ScrollView {
+                VStack(spacing: 20) {
+                    header
 
-                    Text("Record Session")
-                        .font(.title.bold())
-                        .foregroundColor(.white)
+                    // Always-present hidden link to the live HUD (both entry paths activate it).
+                    NavigationLink(destination: LiveTelemetryView(), isActive: $navigateToTelemetry) {
+                        EmptyView()
+                    }
+                    .hidden()
+                    .frame(width: 0, height: 0)
 
-                    Text("GPS lap timing with real-time telemetry")
-                        .font(.subheadline)
-                        .foregroundColor(.gray)
-                }
-                .padding(.top, 20)
-
-                // Hidden navigation to the live recording HUD, always present so both the Free Ride
-                // and the saved-track paths can activate it.
-                NavigationLink(destination: LiveTelemetryView(), isActive: $navigateToTelemetry) {
-                    EmptyView()
-                }
-                .hidden()
-                .frame(width: 0, height: 0)
-
-                // Track Selection Section
-                VStack(spacing: 16) {
-                    // A Free Ride track carries no preset coordinate, so only a *real* saved track
-                    // (non-nil displayCoordinate) shows the map preview; everything else is a Free Ride.
-                    if let track = sessionViewModel.selectedTrack, displayCoordinate(for: track) != nil {
-                        // Show selected track with map preview
-                        VStack(spacing: 12) {
-                            Text("Selected Track")
-                                .font(.caption)
-                                .foregroundColor(.gray)
-
-                            // Mini map preview
-                            Map(coordinateRegion: .constant(MKCoordinateRegion(
-                                center: previewCenter(for: track),
-                                span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
-                            )), annotationItems: previewMarkers(for: track)) { marker in
-                                MapAnnotation(coordinate: marker.coordinate) {
-                                    VStack {
-                                        Image(systemName: "flag.checkered.2.crossed")
-                                            .font(.title2)
-                                            .foregroundColor(.red)
-                                        Text("START")
-                                            .font(.caption2.bold())
-                                            .foregroundColor(.white)
-                                            .padding(2)
-                                            .background(Color.red)
-                                            .cornerRadius(3)
-                                    }
-                                }
-                            }
-                            .frame(height: 200)
-                            .cornerRadius(12)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .stroke(Color.red, lineWidth: 2)
-                            )
-
-                            // Track info
-                            VStack(spacing: 8) {
-                                Text(track.name)
-                                    .font(.headline)
-                                    .foregroundColor(.white)
-
-                                Label("Start / finish line", systemImage: "flag.checkered")
-                                    .font(.caption)
-                                    .foregroundColor(.gray)
-                            }
-                            .padding()
-                            .frame(maxWidth: .infinity)
-                            .background(Color.gray.opacity(0.2))
-                            .cornerRadius(12)
-
-                            // Change track button
-                            Button {
-                                showTrackSelection = true
-                            } label: {
-                                Text("Change Track")
-                                    .font(.subheadline)
-                                    .foregroundColor(.orange)
-                            }
-                        }
+                    if let track = savedTrack {
+                        savedTrackCard(track)
                     } else {
-                        // Primary path: Free Ride — no preset track needed. The start/finish line
-                        // auto-anchors at your real position on the first moving GPS fix (a loop → laps).
-                        VStack(spacing: 16) {
-                            Image(systemName: "location.north.line.fill")
-                                .font(.system(size: 44))
-                                .foregroundColor(.green)
-
-                            Text("Free Ride")
-                                .font(.headline)
-                                .foregroundColor(.white)
-
-                            Text("Records your GPS trace and sets the start/finish where you begin. Ride a loop to get lap times.")
-                                .font(.caption)
-                                .foregroundColor(.gray)
-                                .multilineTextAlignment(.center)
-
-                            // SP4: last session's coaching, surfaced before the next run.
-                            PreSessionBriefingView(container: PersistenceController.shared.container,
-                                                   userId: FirebaseManager.shared.userId)
-
-                            Button {
-                                sessionViewModel.beginFreeRide()
-                                sessionViewModel.requestLocationPermission()
-                                navigateToTelemetry = true
-                            } label: {
-                                HStack {
-                                    Image(systemName: "play.circle.fill").font(.title)
-                                    Text("Start Free Ride").fontWeight(.bold)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding()
-                                .background(
-                                    LinearGradient(colors: [.green, .green.opacity(0.8)],
-                                                   startPoint: .leading, endPoint: .trailing)
-                                )
-                                .foregroundColor(.white)
-                                .cornerRadius(12)
-                            }
-
-                            Button {
-                                showTrackSelection = true
-                            } label: {
-                                Text("Choose a saved track instead")
-                                    .font(.subheadline)
-                                    .foregroundColor(.orange)
-                            }
-                        }
-                        .padding()
-                        .frame(maxWidth: .infinity)
-                        .background(Color.gray.opacity(0.2))
-                        .cornerRadius(12)
+                        freeRideCard
                     }
                 }
-                .padding(.horizontal)
-
-                Spacer()
-
-                // Start Recording Button
-                if let selected = sessionViewModel.selectedTrack, displayCoordinate(for: selected) != nil {
-                    VStack(spacing: 16) {
-                        Text("Ready to start GPS recording")
-                            .font(.caption)
-                            .foregroundColor(.gray)
-
-                        Button {
-                            sessionViewModel.requestLocationPermission()
-                            navigateToTelemetry = true
-                        } label: {
-                            HStack {
-                                Image(systemName: "play.circle.fill")
-                                    .font(.title)
-                                Text("Start Recording")
-                                    .font(.title3.bold())
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding()
-                            .background(
-                                LinearGradient(
-                                    colors: [.green, .green.opacity(0.8)],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .foregroundColor(.white)
-                            .cornerRadius(12)
-                            .shadow(color: .green.opacity(0.5), radius: 10)
-                        }
-
-                        Text("GPS accuracy is best outdoors with clear sky")
-                            .font(.caption2)
-                            .foregroundColor(.gray)
-                            .multilineTextAlignment(.center)
-
-                        if let error = sessionViewModel.errorMessage {
-                            Text(error)
-                                .font(.caption)
-                                .foregroundColor(.red)
-                                .multilineTextAlignment(.center)
-                            Button("Open Settings") {
-                                if let url = URL(string: UIApplication.openSettingsURLString) {
-                                    UIApplication.shared.open(url)
-                                }
-                            }
-                            .font(.caption.bold())
-                            .foregroundColor(.orange)
-                        }
-                    }
-                    .padding(.horizontal)
-                }
-
-                Spacer()
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
+                .padding(.bottom, 32)
             }
         }
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showTrackSelection) {
             TrackSelectionSheet()
         }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        VStack(spacing: 10) {
+            ZStack {
+                Circle().fill(Theme.Palette.loss.opacity(0.14)).frame(width: 74, height: 74)
+                Image(systemName: "record.circle.fill")
+                    .font(.system(size: 38))
+                    .foregroundStyle(Theme.Palette.loss)
+            }
+            Text("Record")
+                .font(Theme.Typo.display(28, .bold))
+                .foregroundStyle(Theme.Palette.text)
+            Text("GPS lap timing with real-time telemetry")
+                .font(Theme.Typo.body(14))
+                .foregroundStyle(Theme.Palette.muted)
+        }
+        .padding(.top, 8)
+    }
+
+    // MARK: Free Ride (primary path)
+
+    private var freeRideCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                Image(systemName: "location.north.line.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(Theme.Palette.live)
+                    .frame(width: 42, height: 42)
+                    .background(Theme.Palette.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Free Ride").font(Theme.Typo.display(18, .bold)).foregroundStyle(Theme.Palette.text)
+                    Text("No track needed — we set the start/finish where you begin.")
+                        .font(Theme.Typo.body(12.5)).foregroundStyle(Theme.Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Text("Ride a loop and cross your start line again to get lap times.")
+                .font(Theme.Typo.body(13)).foregroundStyle(Theme.Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+
+            // SP4: last session's coaching, surfaced before the next run.
+            PreSessionBriefingView(container: PersistenceController.shared.container,
+                                   userId: FirebaseManager.shared.userId)
+
+            Button {
+                sessionViewModel.beginFreeRide()
+                sessionViewModel.requestLocationPermission()
+                navigateToTelemetry = true
+            } label: {
+                Label("Start Free Ride", systemImage: "play.circle.fill")
+            }
+            .buttonStyle(PrimaryButtonStyle())
+
+            Button { showTrackSelection = true } label: {
+                Text("Choose a saved track instead")
+                    .font(Theme.Typo.body(13.5, .semibold))
+                    .foregroundStyle(Theme.Palette.accent)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .lcCard(padding: 16)
+    }
+
+    // MARK: Saved track path
+
+    private func savedTrackCard(_ track: TrackModel) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Selected track").microlabel()
+
+            Map(coordinateRegion: .constant(MKCoordinateRegion(
+                center: previewCenter(for: track),
+                span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
+            )), annotationItems: previewMarkers(for: track)) { marker in
+                MapAnnotation(coordinate: marker.coordinate) {
+                    Image(systemName: "flag.checkered.2.crossed")
+                        .font(.title3)
+                        .foregroundStyle(Theme.Palette.accent)
+                        .padding(6)
+                        .background(Theme.Palette.carbon, in: Circle())
+                }
+            }
+            .frame(height: 190)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                .strokeBorder(Theme.Palette.hairline, lineWidth: 1))
+
+            HStack(spacing: 10) {
+                Image(systemName: "flag.checkered").foregroundStyle(Theme.Palette.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.name).font(Theme.Typo.display(16, .semibold)).foregroundStyle(Theme.Palette.text)
+                    Text("Start / finish line").font(Theme.Typo.body(12)).foregroundStyle(Theme.Palette.muted)
+                }
+                Spacer()
+                Button("Change") { showTrackSelection = true }
+                    .font(Theme.Typo.body(13, .semibold))
+                    .foregroundStyle(Theme.Palette.accent)
+            }
+
+            Button {
+                sessionViewModel.requestLocationPermission()
+                navigateToTelemetry = true
+            } label: {
+                Label("Start Recording", systemImage: "play.circle.fill")
+            }
+            .buttonStyle(PrimaryButtonStyle())
+
+            Text("GPS accuracy is best outdoors with a clear view of the sky.")
+                .font(Theme.Typo.body(12)).foregroundStyle(Theme.Palette.muted)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .multilineTextAlignment(.center)
+
+            if let error = sessionViewModel.errorMessage {
+                VStack(spacing: 8) {
+                    Text(error)
+                        .font(Theme.Typo.body(12.5)).foregroundStyle(Theme.Palette.loss)
+                        .multilineTextAlignment(.center)
+                    Button("Open Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                }
+            }
+        }
+        .lcCard(padding: 16)
     }
 
     // MARK: - Preview helpers (TrackModel-based)
@@ -248,32 +206,32 @@ struct TrackSelectionSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color.black.ignoresSafeArea()
+                Theme.Palette.ink.ignoresSafeArea()
 
-                ScrollView {
-                    VStack(spacing: 16) {
-                        ForEach(tracks, id: \.id) { track in
-                            TrackRowView(
-                                track: track,
-                                isSelected: selectedTrack?.id == track.id
-                            )
-                            .onTapGesture {
-                                selectedTrack = track
+                if tracks.isEmpty {
+                    ContentUnavailableView {
+                        Label("No saved tracks", systemImage: "flag.slash")
+                    } description: {
+                        Text("Record a Free Ride first — we'll remember its start/finish line.")
+                    }
+                } else {
+                    ScrollView {
+                        VStack(spacing: 12) {
+                            ForEach(tracks, id: \.id) { track in
+                                TrackRowView(track: track, isSelected: selectedTrack?.id == track.id)
+                                    .onTapGesture { selectedTrack = track }
                             }
                         }
+                        .padding(18)
                     }
-                    .padding()
                 }
             }
             .navigationTitle("Select Track")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        dismiss()
-                    }
+                    Button("Cancel") { dismiss() }
                 }
-
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         sessionViewModel.selectedTrack = selectedTrack
@@ -298,37 +256,34 @@ struct TrackRowView: View {
     let isSelected: Bool
 
     var body: some View {
-        HStack {
+        HStack(spacing: 12) {
             Image(systemName: "flag.checkered")
-                .font(.title2)
-                .foregroundColor(isSelected ? .red : .gray)
-                .frame(width: 40)
+                .font(.title3)
+                .foregroundStyle(isSelected ? Theme.Palette.accent : Theme.Palette.muted)
+                .frame(width: 36)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(track.name)
-                    .font(.headline)
-                    .foregroundColor(.white)
-
+                    .font(Theme.Typo.display(15, .semibold))
+                    .foregroundStyle(Theme.Palette.text)
                 Text("Start / finish line")
-                    .font(.caption)
-                    .foregroundColor(.gray)
+                    .font(Theme.Typo.body(12))
+                    .foregroundStyle(Theme.Palette.muted)
             }
 
             Spacer()
 
             if isSelected {
                 Image(systemName: "checkmark.circle.fill")
-                    .foregroundColor(.green)
-                    .font(.title2)
+                    .font(.title3)
+                    .foregroundStyle(Theme.Palette.accent)
             }
         }
-        .padding()
-        .background(isSelected ? Color.red.opacity(0.2) : Color.gray.opacity(0.2))
-        .cornerRadius(12)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(isSelected ? Color.red : Color.clear, lineWidth: 2)
-        )
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+            .fill(isSelected ? Theme.Palette.accent.opacity(0.12) : Theme.Palette.carbon))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+            .strokeBorder(isSelected ? Theme.Palette.accent : Theme.Palette.hairline, lineWidth: isSelected ? 1.5 : 1))
     }
 }
 
@@ -340,12 +295,7 @@ struct LiveTelemetryView: View {
     @State private var dimLiveMap = false
     @State private var showThermalWarning = false
     @State private var showDiscardConfirm = false
-    // Placeholder center until the first GPS fix; the live map snaps to the rider's real location
-    // on `currentLocation` updates (below).
-    @State private var region = MKCoordinateRegion(
-        center: CLLocationCoordinate2D(latitude: 0, longitude: 0),
-        span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
-    )
+    @State private var pulse = false
 
     private var liveStartLocation: CLLocation? {
         guard let track = sessionViewModel.selectedTrack,
@@ -359,110 +309,28 @@ struct LiveTelemetryView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Theme.Palette.ink.ignoresSafeArea()
 
             VStack(spacing: 14) {
-                // REC status + elapsed
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(sessionViewModel.isRecording ? Color.red : Color.gray)
-                        .frame(width: 12, height: 12)
-                    Text(sessionViewModel.isRecording ? "REC" : "READY")
-                        .font(.caption.bold())
-                        .foregroundColor(sessionViewModel.isRecording ? .red : .gray)
-                    Spacer()
-                    Text(sessionViewModel.currentLapTime.formattedTime())
-                        .font(.system(size: 24, weight: .bold, design: .monospaced))
-                        .foregroundColor(.white)
-                }
-                .padding(.horizontal)
-                .padding(.top, 8)
-
-                // SPEED — the primary glanceable metric
-                VStack(spacing: -4) {
-                    Text(speedKmh)
-                        .font(.system(size: 130, weight: .heavy, design: .rounded))
-                        .foregroundColor(.cyan)
-                        .monospacedDigit()
-                        .minimumScaleFactor(0.5)
-                        .lineLimit(1)
-                    Text("KM/H").font(.headline).foregroundColor(.gray)
-                }
-
-                // DISTANCE + ELAPSED / LAP TIME
-                HStack(spacing: 0) {
-                    metric("DISTANCE", distanceKm, unit: "km", color: .white)
-                    Divider().frame(height: 44).overlay(Color.gray.opacity(0.4))
-                    metric(hasLaps ? "LAP TIME" : "ELAPSED",
-                           sessionViewModel.currentLapTime.formattedTime(), unit: "", color: .white)
-                }
-
-                // Laps + best (only once laps exist)
-                if hasLaps {
-                    HStack(spacing: 0) {
-                        metric("LAPS", "\(sessionViewModel.totalLaps)", unit: "", color: .purple)
-                        Divider().frame(height: 44).overlay(Color.gray.opacity(0.4))
-                        metric("BEST",
-                               sessionViewModel.bestLapTime > 0 ? sessionViewModel.bestLapTime.formattedTime() : "--:--",
-                               unit: "", color: .green)
-                    }
-                }
-
-                // Live map
-                MapView(region: $region,
-                        coordinates: sessionViewModel.lapCoordinates,
-                        currentLocation: sessionViewModel.currentLocation,
-                        startLocation: liveStartLocation)
-                    .frame(minHeight: 150)
-                    .cornerRadius(12)
-                    .opacity(dimLiveMap ? 0.3 : 1.0)
-                    .padding(.horizontal)
-
+                topBand
+                speedHero
+                metricBand
+                liveMap
                 if let error = sessionViewModel.errorMessage {
-                    Text(error).font(.caption).foregroundColor(.red)
-                        .multilineTextAlignment(.center).padding(.horizontal)
+                    Text(error)
+                        .font(Theme.Typo.body(12.5))
+                        .foregroundStyle(Theme.Palette.loss)
+                        .multilineTextAlignment(.center)
                 }
-
-                Spacer(minLength: 0)
-
-                // Single primary action: Finish & Save (always available — saves the ride, laps or not).
-                Button {
-                    Task {
-                        await sessionViewModel.saveSession()
-                        dismiss()
-                    }
-                } label: {
-                    Text("Finish & Save")
-                        .font(.title2.bold())
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 60)
-                        .background(Color.green)
-                        .foregroundColor(.black)
-                        .cornerRadius(14)
-                }
-                .padding(.horizontal)
-
-                Button(role: .destructive) {
-                    showDiscardConfirm = true
-                } label: {
-                    Text("Discard").font(.subheadline).foregroundColor(.red)
-                }
-                .padding(.bottom, 6)
+                actions
             }
+            .padding(.horizontal, 18)
+            .padding(.top, 6)
+            .padding(.bottom, 8)
         }
+        .environment(\.colorScheme, .dark)   // instrument dark-lock for glanceability outdoors
         .navigationBarBackButtonHidden(true)
-        .overlay(alignment: .top) {
-            if showThermalWarning {
-                Text("Phone is hot — recording continues; move it out of direct sun")
-                    .font(.caption.bold())
-                    .foregroundColor(.white)
-                    .multilineTextAlignment(.center)
-                    .padding(10)
-                    .background(Color.orange.opacity(0.9))
-                    .cornerRadius(10)
-                    .padding(.top, 8)
-            }
-        }
+        .overlay(alignment: .top) { thermalBanner }
         .confirmationDialog("Discard this ride?", isPresented: $showDiscardConfirm, titleVisibility: .visible) {
             Button("Discard", role: .destructive) {
                 sessionViewModel.cancelSession()
@@ -472,37 +340,164 @@ struct LiveTelemetryView: View {
         }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
+            pulse = true
             dimLiveMap = shouldDimLiveMap(for: ProcessInfo.processInfo.thermalState)
             showThermalWarning = shouldWarnUser(for: ProcessInfo.processInfo.thermalState)
-            // One-tap: begin recording immediately on entering the live screen (from either entry path).
             if !sessionViewModel.isRecording, let track = sessionViewModel.selectedTrack {
                 sessionViewModel.requestLocationPermission()
                 sessionViewModel.startSession(for: track)
             }
         }
-        .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
-        }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)) { _ in
             dimLiveMap = shouldDimLiveMap(for: ProcessInfo.processInfo.thermalState)
             showThermalWarning = shouldWarnUser(for: ProcessInfo.processInfo.thermalState)
         }
-        .onChange(of: sessionViewModel.currentLocation) { _, newLocation in
-            guard !dimLiveMap, let location = newLocation else { return }
-            region.center = location.coordinate
+    }
+
+    // MARK: Top band — REC state + GPS accuracy
+
+    private var topBand: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(sessionViewModel.isRecording ? Theme.Palette.loss : Theme.Palette.muted)
+                    .frame(width: 9, height: 9)
+                    .opacity(sessionViewModel.isRecording && pulse ? 0.35 : 1)
+                    .animation(sessionViewModel.isRecording
+                               ? .easeInOut(duration: 0.85).repeatForever(autoreverses: true)
+                               : .default, value: pulse)
+                Text(sessionViewModel.isRecording ? "REC" : "READY")
+                    .font(Theme.Typo.body(11, .heavy))
+                    .tracking(1.4)
+                    .foregroundStyle(sessionViewModel.isRecording ? Theme.Palette.loss : Theme.Palette.muted)
+                if hasLaps {
+                    Text("· LAP \(sessionViewModel.totalLaps)")
+                        .font(Theme.Typo.mono(11, .bold))
+                        .foregroundStyle(Theme.Palette.muted)
+                }
+            }
+            Spacer()
+            Pill(text: gpsAccuracy.text, kind: gpsAccuracy.kind)
         }
     }
 
-    @ViewBuilder
-    private func metric(_ label: String, _ value: String, unit: String, color: Color) -> some View {
-        VStack(spacing: 2) {
-            Text(label).font(.caption2).foregroundColor(.gray)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value).font(.system(size: 34, weight: .bold, design: .monospaced)).foregroundColor(color)
-                if !unit.isEmpty { Text(unit).font(.caption).foregroundColor(.gray) }
+    private var gpsAccuracy: (text: String, kind: Pill.Kind) {
+        guard let acc = sessionViewModel.currentLocation?.horizontalAccuracy, acc >= 0 else {
+            return ("GPS…", .warn)
+        }
+        let kind: Pill.Kind = acc <= 8 ? .gain : (acc <= 20 ? .warn : .loss)
+        return (String(format: "±%.1fm", acc), kind)
+    }
+
+    // MARK: Speed hero
+
+    private var speedHero: some View {
+        VStack(spacing: 0) {
+            Text(speedKmh)
+                .font(.system(size: 116, weight: .heavy, design: .monospaced))
+                .foregroundStyle(Theme.Palette.live)
+                .monospacedDigit()
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+            Text("KM/H")
+                .font(Theme.Typo.body(13, .bold))
+                .tracking(1.6)
+                .foregroundStyle(Theme.Palette.live)
+        }
+        .padding(.top, 4)
+    }
+
+    // MARK: Metric band
+
+    private var metricCells: [(label: String, value: String, unit: String, tint: Color)] {
+        var cells: [(String, String, String, Color)] = [
+            (hasLaps ? "LAP TIME" : "ELAPSED", sessionViewModel.currentLapTime.formattedTime(), "", Theme.Palette.text),
+            ("DIST", distanceKm, "km", Theme.Palette.text)
+        ]
+        if hasLaps {
+            let best = sessionViewModel.bestLapTime > 0 ? sessionViewModel.bestLapTime.formattedTime() : "--:--"
+            cells.append(("BEST", best, "", Theme.Palette.accent))
+        }
+        return cells.map { ($0.0, $0.1, $0.2, $0.3) }
+    }
+
+    private var metricBand: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(metricCells.enumerated()), id: \.offset) { idx, cell in
+                if idx > 0 {
+                    Rectangle().fill(Theme.Palette.hairline).frame(width: 1, height: 34)
+                }
+                metricCell(cell.label, cell.value, cell.unit, cell.tint)
+            }
+        }
+        .lcCard(padding: 14)
+    }
+
+    private func metricCell(_ label: String, _ value: String, _ unit: String, _ tint: Color) -> some View {
+        VStack(spacing: 4) {
+            Text(label).microlabel()
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value)
+                    .font(Theme.Typo.mono(20, .semibold))
+                    .foregroundStyle(tint)
+                    .monospacedDigit()
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                if !unit.isEmpty {
+                    Text(unit).font(Theme.Typo.body(10)).foregroundStyle(Theme.Palette.muted)
+                }
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    // MARK: Live map
+
+    private var liveMap: some View {
+        MapView(coordinates: sessionViewModel.lapCoordinates,
+                currentLocation: sessionViewModel.currentLocation,
+                startLocation: liveStartLocation)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                .strokeBorder(Theme.Palette.hairline, lineWidth: 1))
+            .opacity(dimLiveMap ? 0.3 : 1)
+    }
+
+    // MARK: Actions
+
+    private var actions: some View {
+        VStack(spacing: 10) {
+            Button {
+                Task {
+                    await sessionViewModel.saveSession()
+                    dismiss()
+                }
+            } label: {
+                Text("Finish & Save")
+            }
+            .buttonStyle(PrimaryButtonStyle())
+
+            Button(role: .destructive) { showDiscardConfirm = true } label: {
+                Text("Discard")
+                    .font(Theme.Typo.body(14, .semibold))
+                    .foregroundStyle(Theme.Palette.muted)
+            }
+        }
+    }
+
+    @ViewBuilder private var thermalBanner: some View {
+        if showThermalWarning {
+            Text("Phone is hot — recording continues; move it out of direct sun")
+                .font(Theme.Typo.body(12, .semibold))
+                .foregroundStyle(Theme.Palette.warn)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(Theme.Palette.warn.opacity(0.16), in: Capsule())
+                .padding(.horizontal, 24)
+                .padding(.top, 8)
+        }
     }
 }
 
@@ -514,62 +509,56 @@ struct StatBox: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Text(label)
-                .font(.caption2)
-                .foregroundColor(.gray)
-
+            Text(label).microlabel()
             Text(value)
-                .font(.system(size: 20, weight: .bold, design: .monospaced))
-                .foregroundColor(color)
+                .font(Theme.Typo.mono(20, .semibold))
+                .foregroundStyle(color)
         }
         .frame(width: 120)
         .padding(.vertical, 12)
-        .background(Color.gray.opacity(0.2))
-        .cornerRadius(8)
+        .lcCard(padding: 0)
     }
 }
 
-// MARK: - Map View Component
+// MARK: - Map View Component (live GPS trace)
 struct MapView: View {
-    @Binding var region: MKCoordinateRegion
     let coordinates: [CLLocationCoordinate2D]
     let currentLocation: CLLocation?
     let startLocation: CLLocation?
 
+    @State private var position: MapCameraPosition = .automatic
+
     var body: some View {
-        Map(coordinateRegion: $region, annotationItems: mapAnnotations()) { item in
-            MapAnnotation(coordinate: item.coordinate) {
-                Circle()
-                    .fill(item.color)
-                    .frame(width: 12, height: 12)
-                    .overlay(
-                        Circle()
-                            .stroke(Color.white, lineWidth: 2)
-                    )
+        Map(position: $position) {
+            if coordinates.count > 1 {
+                MapPolyline(coordinates: coordinates)
+                    .stroke(Theme.Palette.accent,
+                            style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            }
+            if let start = startLocation {
+                Annotation("", coordinate: start.coordinate) {
+                    Circle().fill(Theme.Palette.gain).frame(width: 11, height: 11)
+                        .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                }
+            }
+            if let current = currentLocation {
+                Annotation("", coordinate: current.coordinate) {
+                    Circle().fill(Theme.Palette.live).frame(width: 15, height: 15)
+                        .overlay(Circle().strokeBorder(.white, lineWidth: 2.5))
+                        .shadow(color: Theme.Palette.live.opacity(0.6), radius: 5)
+                }
             }
         }
+        .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+        .onAppear { follow(currentLocation) }
+        .onChange(of: currentLocation) { _, loc in follow(loc) }
     }
 
-    private func mapAnnotations() -> [MapAnnotationItem] {
-        var items: [MapAnnotationItem] = []
-
-        if let start = startLocation {
-            items.append(MapAnnotationItem(
-                id: "start",
-                coordinate: start.coordinate,
-                color: .green
-            ))
+    private func follow(_ loc: CLLocation?) {
+        guard let loc else { return }
+        withAnimation(.easeInOut(duration: 0.4)) {
+            position = .camera(MapCamera(centerCoordinate: loc.coordinate, distance: 500))
         }
-
-        if let current = currentLocation {
-            items.append(MapAnnotationItem(
-                id: "current",
-                coordinate: current.coordinate,
-                color: .red
-            ))
-        }
-
-        return items
     }
 }
 
