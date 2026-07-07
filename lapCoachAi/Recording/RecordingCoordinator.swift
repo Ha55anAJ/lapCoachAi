@@ -16,6 +16,13 @@ protocol RecordingCoordinatorDelegate: AnyObject {
     func recordingDidCompleteLap(number: Int, lapTime: TimeInterval, best: TimeInterval, last: TimeInterval, total: Int)
     func recordingStateDidChange(isRecording: Bool)
     func recordingDidError(_ message: String)
+    /// Lap timing became live: the start/finish gate exists and the engine is armed.
+    /// Saved track → immediately at start; Free Ride → when the auto-anchor plants the gate.
+    func recordingLapTimingArmed()
+}
+
+extension RecordingCoordinatorDelegate {
+    func recordingLapTimingArmed() {}   // optional — existing conformers unaffected
 }
 
 @MainActor
@@ -101,6 +108,7 @@ final class RecordingCoordinator {
 
         if let gate = trackStore.startFinishGate(for: track.id) {
             engine = LapTimingEngine(gate: gate)
+            delegate?.recordingLapTimingArmed()
         } else {
             engine = nil // needs calibration; the first clean pass arms the gate (see handleGPS)
         }
@@ -337,6 +345,7 @@ final class RecordingCoordinator {
                                         crossingLon: sample.longitude, courseDegrees: sample.course, width: 20)
         if let gate = trackStore.startFinishGate(for: trackId) {
             engine = LapTimingEngine(gate: gate)
+            delegate?.recordingLapTimingArmed()
         }
     }
 

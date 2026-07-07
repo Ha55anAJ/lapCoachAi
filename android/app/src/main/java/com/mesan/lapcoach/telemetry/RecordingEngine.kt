@@ -119,9 +119,10 @@ object RecordingEngine {
         }
 
         val best = lapRecs.minOfOrNull { it.timeS } ?: 0.0
+        val speedAcc = if (loc.hasSpeedAccuracy()) loc.speedAccuracyMetersPerSecond.toDouble() else -1.0
         _state.value = _state.value.copy(
             anchored = engine != null,
-            speedMps = if (speed >= 0) speed else 0.0,
+            speedMps = displaySpeed(speed, speedAcc),
             gpsAccuracyM = acc,
             lastLapS = lapRecs.lastOrNull()?.timeS ?: 0.0,
             bestLapS = best,
@@ -134,6 +135,15 @@ object RecordingEngine {
     /** Peak linear-acceleration magnitude in g — IMU summary stat (full analysis is later scope). */
     fun onAccel(magG: Double) {
         if (magG > peakAccelG) peakAccelG = magG
+    }
+
+    /** Display-only speed gate (parity with iOS LiveSpeedGate): standstill GPS jitter reads 0.
+     *  Below the ~1 m/s noise floor — or below its own reported 1σ accuracy — a GPS speed is
+     *  indistinguishable from stationary. Timing/anchor logic uses the raw speed, not this. */
+    private fun displaySpeed(speed: Double, accuracy: Double): Double {
+        if (speed < 1.0) return 0.0
+        if (accuracy > 0 && speed < accuracy) return 0.0
+        return speed
     }
 
     /** Called ~5 Hz by the service so the running lap clock ticks smoothly. */

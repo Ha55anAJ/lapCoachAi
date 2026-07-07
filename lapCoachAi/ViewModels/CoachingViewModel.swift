@@ -8,6 +8,7 @@ import Combine
 @MainActor
 final class CoachingViewModel: ObservableObject {
     @Published private(set) var tips: [CoachTip] = []
+    @Published private(set) var isGenerating = false
 
     private let container: ModelContainer
     private let narrator: CoachNarrator
@@ -19,6 +20,8 @@ final class CoachingViewModel: ObservableObject {
 
     func generate(session: LapSession, corners: [Corner], cornerDynamics: [CornerDynamics],
                   cornerBests: [CornerBest], perCornerDeltas: [Double], couplingConfidence: GConfidence) async {
+        isGenerating = true
+        defer { isGenerating = false }
         let findings = CoachingAnalyzer.analyze(corners: corners, cornerDynamics: cornerDynamics,
                                                 cornerBests: cornerBests, perCornerDeltas: perCornerDeltas,
                                                 couplingConfidence: couplingConfidence)

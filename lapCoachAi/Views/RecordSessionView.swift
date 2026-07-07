@@ -346,6 +346,7 @@ struct LiveTelemetryView: View {
     @State private var showThermalWarning = false
     @State private var showDiscardConfirm = false
     @State private var pulse = false
+    @State private var isSaving = false
 
     private var liveStartLocation: CLLocation? {
         guard let track = sessionViewModel.selectedTrack,
@@ -363,6 +364,7 @@ struct LiveTelemetryView: View {
 
             VStack(spacing: 14) {
                 topBand
+                phaseBanner
                 speedHero
                 metricBand
                 liveMap
@@ -438,6 +440,55 @@ struct LiveTelemetryView: View {
         }
         let kind: Pill.Kind = acc <= 8 ? .gain : (acc <= 20 ? .warn : .loss)
         return (String(format: "±%.1fm", acc), kind)
+    }
+
+    // MARK: Phase banner — always says what the app is doing right now
+
+    private enum RunPhase { case starting, acquiringGPS, waitingForMotion, outLap, racing }
+
+    private var runPhase: RunPhase {
+        if !sessionViewModel.isRecording { return .starting }
+        let acc = sessionViewModel.currentLocation?.horizontalAccuracy ?? -1
+        if acc < 0 || acc > 25 { return .acquiringGPS }
+        if !sessionViewModel.lapTimingArmed { return .waitingForMotion }
+        if !hasLaps { return .outLap }
+        return .racing
+    }
+
+    @ViewBuilder private var phaseBanner: some View {
+        switch runPhase {
+        case .starting:
+            phaseChip(spinner: true, text: "Starting session…")
+        case .acquiringGPS:
+            phaseChip(spinner: true, text: "Acquiring GPS — a clear view of the sky helps")
+        case .waitingForMotion:
+            phaseChip(icon: "location.north.line.fill", text: "Get moving — your start line drops where you begin")
+        case .outLap:
+            phaseChip(icon: "flag.checkered", text: "Out lap — cross your start line to begin lap 1")
+        case .racing:
+            EmptyView()   // racing: the numbers speak for themselves
+        }
+    }
+
+    private func phaseChip(spinner: Bool = false, icon: String? = nil, text: String) -> some View {
+        HStack(spacing: 8) {
+            if spinner {
+                ProgressView().controlSize(.small).tint(Theme.Palette.live)
+            } else if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.Palette.live)
+            }
+            Text(text)
+                .font(Theme.Typo.body(12, .semibold))
+                .foregroundStyle(Theme.Palette.live)
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
+        }
+        .padding(.horizontal, 13).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.Palette.live.opacity(0.10),
+                    in: RoundedRectangle(cornerRadius: 11, style: .continuous))
     }
 
     // MARK: Speed hero
@@ -526,20 +577,32 @@ struct LiveTelemetryView: View {
     private var actions: some View {
         VStack(spacing: 10) {
             Button {
+                guard !isSaving else { return }
+                isSaving = true
                 Task {
                     await sessionViewModel.saveSession()
+                    isSaving = false
                     dismiss()
                 }
             } label: {
-                Text("Finish & Save")
+                if isSaving {
+                    HStack(spacing: 8) {
+                        ProgressView().tint(Theme.Palette.accentInk)
+                        Text("Saving…")
+                    }
+                } else {
+                    Text("Finish & Save")
+                }
             }
             .buttonStyle(PrimaryButtonStyle())
+            .disabled(isSaving)
 
             Button(role: .destructive) { showDiscardConfirm = true } label: {
                 Text("Discard")
                     .font(Theme.Typo.body(14, .semibold))
                     .foregroundStyle(Theme.Palette.muted)
             }
+            .disabled(isSaving)
         }
     }
 

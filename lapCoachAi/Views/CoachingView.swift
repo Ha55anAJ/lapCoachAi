@@ -38,7 +38,17 @@ struct CoachingView: View {
             Theme.Palette.ink.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.md) {
-                    if rows.isEmpty {
+                    if rows.isEmpty && vm.isGenerating {
+                        // Buffer state: the coach is reading the session — never a silent blank.
+                        HStack(spacing: Theme.Space.sm) {
+                            ProgressView().tint(Theme.Palette.accent)
+                            Text("Analyzing your corners…")
+                                .font(Theme.Typo.body(13.5, .semibold))
+                                .foregroundStyle(Theme.Palette.muted)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, Theme.Space.xl)
+                    } else if rows.isEmpty {
                         emptyState
                     } else {
                         ForEach(Array(rows.enumerated()), id: \.offset) { _, row in

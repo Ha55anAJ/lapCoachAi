@@ -36,6 +36,9 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
     @Published var currentLocation: CLLocation?
     @Published var totalDistance: Double = 0.0   // whole-session odometer in metres (survives lap resets)
 
+    /// Lap timing is live (gate planted + engine armed). Free Ride: flips when the start line drops.
+    @Published private(set) var lapTimingArmed: Bool = false
+
     /// User opted to film this run on the phone (rear camera) alongside telemetry (SP5).
     @Published var filmThisRun: Bool = false
 
@@ -58,6 +61,12 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
     private var lastLoc: CLLocation?   // previous live fix, for the odometer
     private var videoRecorder: SessionVideoRecorder?           // SP5 phone capture (nil unless filming)
     private var pendingCaptureTarget: (id: UUID, anchor: Double?)?
+
+    // Smooth lap clock: GPS live updates land at ~1 Hz, far too coarse for a stopwatch. Each
+    // coordinator update rebases (reported lap time, monotonic uptime); a 10 Hz display timer
+    // advances the published clock between fixes so it ticks like a real timer.
+    private var lapClockBase: (reported: TimeInterval, atUptime: Double)?
+    private var lapClockTimer: Timer?
 
     init() {}
 
@@ -249,6 +258,7 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
 
     private func resetLiveState() {
         currentSession = nil
+        lapTimingArmed = false
         currentLapTime = 0.0
         bestLapTime = 0.0
         lastLapTime = 0.0
@@ -269,7 +279,9 @@ extension SessionViewModel {
                                 location: CLLocation?,
                                 coordinates: [CLLocationCoordinate2D]) {
         currentLapTime = lapTime
-        currentSpeed = speed
+        lapClockBase = (lapTime, ProcessInfo.processInfo.systemUptime)   // rebase the smooth clock
+        // Display gate: standstill GPS jitter must read 0, not "5 km/h while parked".
+        currentSpeed = LiveSpeedGate.displaySpeed(speed, accuracy: location?.speedAccuracy ?? -1)
         currentLocation = location
         lapCoordinates = coordinates
         // Accumulate a whole-session odometer from the live fix stream (independent of lap resets).
@@ -291,15 +303,52 @@ extension SessionViewModel {
         totalLaps = total
         bestLapTime = best
         lastLapTime = last
+        // New lap starts at the crossing: restart the smooth clock from zero now rather than
+        // waiting up to a second for the next GPS-driven rebase.
+        currentLapTime = 0
+        lapClockBase = (0, ProcessInfo.processInfo.systemUptime)
         print("[SessionVM] Lap \(number) complete: \(lapTime) (best \(best))")
     }
 
     func recordingStateDidChange(isRecording: Bool) {
         self.isRecording = isRecording
+        if isRecording {
+            startLapClock()
+        } else {
+            stopLapClock()
+        }
+    }
+
+    func recordingLapTimingArmed() {
+        lapTimingArmed = true
     }
 
     func recordingDidError(_ message: String) {
         errorMessage = message
+    }
+
+    // MARK: - Smooth lap clock (10 Hz display timer between GPS fixes)
+
+    private func startLapClock() {
+        stopLapClock()
+        lapClockBase = (currentLapTime, ProcessInfo.processInfo.systemUptime)
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tickLapClock() }
+        }
+        timer.tolerance = 0.02
+        RunLoop.main.add(timer, forMode: .common)
+        lapClockTimer = timer
+    }
+
+    private func stopLapClock() {
+        lapClockTimer?.invalidate()
+        lapClockTimer = nil
+        lapClockBase = nil
+    }
+
+    private func tickLapClock() {
+        guard let base = lapClockBase else { return }
+        currentLapTime = base.reported + (ProcessInfo.processInfo.systemUptime - base.atUptime)
     }
 }
 
