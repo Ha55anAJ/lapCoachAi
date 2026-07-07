@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose owns all real theming; this only sets the pre-Compose window chrome. -->
+    <style name="Theme.LapCoach" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0A0D12</item>
+        <item name="android:statusBarColor">#0A0D12</item>
+    </style>
+</resources>
