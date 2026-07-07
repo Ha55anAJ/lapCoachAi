@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- CarPlay "driving task" app entitlement. Apple grants this per-app: apply at
+	     https://developer.apple.com/carplay/. Applied to SIMULATOR builds only until granted
+	     (see CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]), so device signing keeps working. -->
+	<key>com.apple.developer.carplay-driving-task</key>
+	<true/>
+</dict>
+</plist>

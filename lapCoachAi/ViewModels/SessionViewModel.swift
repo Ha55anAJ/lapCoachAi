@@ -13,6 +13,10 @@ import AVFoundation
 @MainActor
 final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
 
+    /// Single app-wide instance — shared by the SwiftUI app and the CarPlay scene so both drive
+    /// the same live run. (Tests still construct their own instances via init().)
+    static let shared = SessionViewModel()
+
     // MARK: - Published UI surface (bound by the views)
 
     @Published private(set) var currentSession: LapSession?
@@ -34,6 +38,11 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
 
     /// User opted to film this run on the phone (rear camera) alongside telemetry (SP5).
     @Published var filmThisRun: Bool = false
+
+    /// Voice lap coach — speaks each completed lap (time + delta vs best). Persisted preference.
+    @Published var voiceCoach: Bool = UserDefaults.standard.bool(forKey: "voiceCoach") {
+        didSet { UserDefaults.standard.set(voiceCoach, forKey: "voiceCoach") }
+    }
 
     /// Delta of the running lap vs the session best (0 until a best exists).
     var deltaVsBest: Double {
@@ -275,6 +284,10 @@ extension SessionViewModel {
                                  best: TimeInterval,
                                  last: TimeInterval,
                                  total: Int) {
+        // Voice coach speaks against the best BEFORE this lap (bestLapTime not yet updated here).
+        if voiceCoach {
+            LapAnnouncer.shared.announceLap(number: number, lapTime: lapTime, previousBest: bestLapTime)
+        }
         totalLaps = total
         bestLapTime = best
         lastLapTime = last

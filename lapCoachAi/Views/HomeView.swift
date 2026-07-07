@@ -195,6 +195,22 @@ extension LapSession {
 // MARK: - Session Detail View
 struct SessionDetailView: View {
     let session: LapSession
+    @State private var exportURL: URL?
+
+    /// Read the session's telemetry and write a GPX file to tmp; nil when no trace exists.
+    private func makeGPX() -> URL? {
+        guard let fileName = session.telemetryFileName else { return nil }
+        let src = SessionStore.telemetryDirectory().appendingPathComponent(fileName)
+        guard let reader = try? TelemetryReader(fileURL: src) else { return nil }
+        let gpx = GPXBuilder.document(trackName: session.trackName,
+                                      samples: reader.allGPS(),
+                                      anchorWallEpoch: reader.header.anchorWallEpoch)
+        let dest = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(session.trackName)-\(session.date.formattedString()).gpx"
+                .replacingOccurrences(of: "/", with: "-"))
+        guard (try? gpx.write(to: dest, atomically: true, encoding: .utf8)) != nil else { return nil }
+        return dest
+    }
 
     var body: some View {
         ZStack {
@@ -267,7 +283,36 @@ struct SessionDetailView: View {
         }
         .navigationTitle("Session Details")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if session.telemetryFileName != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        exportURL = makeGPX()
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel("Export GPX")
+                }
+            }
+        }
+        .sheet(item: $exportURL) { url in
+            ShareSheet(items: [url])
+        }
     }
+}
+
+/// Identifiable URL so .sheet(item:) can present the share sheet directly off the export result.
+extension URL: @retroactive Identifiable {
+    public var id: String { absoluteString }
+}
+
+/// UIActivityViewController wrapper for sharing files (GPX export).
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
 
 // MARK: - All Sessions View

@@ -95,6 +95,27 @@ struct RecordSessionView: View {
         .tint(Theme.Palette.accent)
     }
 
+    private var voiceToggle: some View {
+        Toggle(isOn: $sessionViewModel.voiceCoach) {
+            HStack(spacing: 10) {
+                Image(systemName: "waveform")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.Palette.live)
+                    .frame(width: 34, height: 34)
+                    .background(Theme.Palette.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Voice coach")
+                        .font(Theme.Typo.body(13.5, .semibold))
+                        .foregroundStyle(Theme.Palette.text)
+                    Text("Speaks each lap time and the gap to your best")
+                        .font(Theme.Typo.body(11))
+                        .foregroundStyle(Theme.Palette.muted)
+                }
+            }
+        }
+        .tint(Theme.Palette.accent)
+    }
+
     // MARK: Free Ride (primary path)
 
     private var freeRideCard: some View {
@@ -122,6 +143,7 @@ struct RecordSessionView: View {
                                    userId: FirebaseManager.shared.userId)
 
             filmToggle
+            voiceToggle
 
             Button {
                 sessionViewModel.beginFreeRide()
@@ -178,6 +200,7 @@ struct RecordSessionView: View {
             }
 
             filmToggle
+            voiceToggle
 
             Button {
                 sessionViewModel.requestLocationPermission()
@@ -443,6 +466,12 @@ struct LiveTelemetryView: View {
             ("DIST", distanceKm, "km", Theme.Palette.text)
         ]
         if hasLaps {
+            // Live delta of the running lap vs session best — the glance that matters mid-lap.
+            if sessionViewModel.bestLapTime > 0 {
+                let d = sessionViewModel.deltaVsBest
+                cells.append(("Δ BEST", String(format: "%+.1f", d), "",
+                              d <= 0 ? Theme.Palette.gain : Theme.Palette.loss))
+            }
             let best = sessionViewModel.bestLapTime > 0 ? sessionViewModel.bestLapTime.formattedTime() : "--:--"
             cells.append(("BEST", best, "", Theme.Palette.accent))
         }

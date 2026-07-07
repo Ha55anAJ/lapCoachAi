@@ -24,7 +24,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 @main
 struct lapCoachAiApp: App {
     @StateObject private var authViewModel = AuthViewModel()
-    @StateObject private var sessionViewModel = SessionViewModel()
+    @StateObject private var sessionViewModel = SessionViewModel.shared   // shared with the CarPlay scene
     
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     

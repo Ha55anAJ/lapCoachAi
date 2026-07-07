@@ -504,6 +504,9 @@ struct TrackMapView: View {
         _position = State(initialValue: .region(rendered.region))
     }
 
+    @State private var is3D = false
+    @State private var lastFollowed: CLLocationCoordinate2D?
+
     /// Sector-boundary markers derived from the rendered runs' sector transitions:
     /// the first coordinate overall is S/F; the first run entering sector 1/2 marks the
     /// S1/S2 split line. (The VM does not publish gate lines, so markers are placed from
@@ -561,7 +564,7 @@ struct TrackMapView: View {
                     }
                 }
             }
-            .mapStyle(.imagery)
+            .mapStyle(is3D ? .imagery(elevation: .realistic) : .imagery)
             .overlay {
                 // Replay dot — outside MapContent, repositioned each frame via MapProxy.
                 // Papaya ring marks "you" on your line; white core keeps it legible on imagery.
@@ -576,11 +579,64 @@ struct TrackMapView: View {
                         .allowsHitTesting(false)
                 }
             }
+            // 3D flyover toggle — pitched chase camera that follows the replay head.
+            .overlay(alignment: .topTrailing) {
+                Button {
+                    is3D.toggle()
+                    if is3D {
+                        let center = replayPoint?.coordinate ?? rendered.region.center
+                        withAnimation(.easeInOut(duration: 0.8)) {
+                            position = .camera(MapCamera(centerCoordinate: center,
+                                                         distance: 650, heading: 0, pitch: 62))
+                        }
+                    } else {
+                        withAnimation(.easeInOut(duration: 0.6)) { position = .region(rendered.region) }
+                    }
+                } label: {
+                    Text(is3D ? "2D" : "3D")
+                        .font(Theme.Typo.mono(12, .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 11).padding(.vertical, 7)
+                        .background(.black.opacity(0.55), in: Capsule())
+                }
+                .padding(Theme.Space.sm)
+            }
+            // Chase-follow while replaying in 3D (bearing = direction of travel, ~2 m dead-band).
+            .onChange(of: replayKey) { _, _ in
+                guard is3D, let coord = replayPoint?.coordinate else { return }
+                if let last = lastFollowed {
+                    let moved = CLLocation(latitude: coord.latitude, longitude: coord.longitude)
+                        .distance(from: CLLocation(latitude: last.latitude, longitude: last.longitude))
+                    guard moved > 2 else { return }
+                    let heading = Self.bearing(from: last, to: coord)
+                    withAnimation(.linear(duration: 0.35)) {
+                        position = .camera(MapCamera(centerCoordinate: coord,
+                                                     distance: 380, heading: heading, pitch: 65))
+                    }
+                }
+                lastFollowed = coord
+            }
             // Re-frame the camera when a different lap is rendered.
             .onChange(of: rendered.lapNumber) { _, _ in
+                is3D = false
                 position = .region(rendered.region)
             }
         }
+    }
+
+    /// Stable change key for the replay coordinate (CLLocationCoordinate2D is not Equatable).
+    private var replayKey: String {
+        replayPoint.map { "\($0.coordinate.latitude),\($0.coordinate.longitude)" } ?? ""
+    }
+
+    /// Initial bearing (degrees 0..<360) from one coordinate to another.
+    private static func bearing(from a: CLLocationCoordinate2D, to b: CLLocationCoordinate2D) -> Double {
+        let lat1 = a.latitude * .pi / 180, lat2 = b.latitude * .pi / 180
+        let dLon = (b.longitude - a.longitude) * .pi / 180
+        let y = sin(dLon) * cos(lat2)
+        let x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
+        let deg = atan2(y, x) * 180 / .pi
+        return deg < 0 ? deg + 360 : deg
     }
 }
 
