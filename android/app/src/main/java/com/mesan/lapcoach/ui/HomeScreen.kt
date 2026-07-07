@@ -17,8 +17,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -134,6 +140,35 @@ fun HomeScreen(
         }
 
         Spacer(Modifier.height(12.dp))
+
+        // Voice lap coach toggle (parity with iOS): spoken lap times + delta vs best while riding.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val prefs = remember { context.getSharedPreferences("lapcoach", android.content.Context.MODE_PRIVATE) }
+        var voiceCoach by remember { mutableStateOf(prefs.getBoolean("voiceCoach", false)) }
+        LcCard(padding = 12.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Voice coach", color = c.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Speaks each lap time and the gap to your best",
+                        color = c.muted, fontSize = 11.sp
+                    )
+                }
+                Switch(
+                    checked = voiceCoach,
+                    onCheckedChange = {
+                        voiceCoach = it
+                        prefs.edit().putBoolean("voiceCoach", it).apply()
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = c.accent,
+                        checkedThumbColor = c.accentInk,
+                    )
+                )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
         PrimaryButton("Start Free Ride") { onRecord() }
     }
 }

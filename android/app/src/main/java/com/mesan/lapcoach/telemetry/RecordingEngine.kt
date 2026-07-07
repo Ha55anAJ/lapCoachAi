@@ -36,6 +36,10 @@ object RecordingEngine {
     private val _state = MutableStateFlow(RecordingState())
     val state: StateFlow<RecordingState> = _state
 
+    /** Fired on each completed lap: (number, lapTimeS, previousBestS — best BEFORE this lap, 0 = none).
+     *  Set by RecordingService (voice coach + haptics); mirrors iOS recordingDidCompleteLap. */
+    var onLapCompleted: ((Int, Double, Double) -> Unit)? = null
+
     // Free Ride anchor threshold (m/s). Matches the engine's minCrossingSpeed (3 m/s) so the
     // segment right after planting also PASSES the crossing speed gate — the out-lap boundary
     // fires immediately and the first full loop counts as lap 1 (anchoring slower would
@@ -106,8 +110,10 @@ object RecordingEngine {
                 } else {
                     val start = lapStartT ?: crossing.sessionTime
                     val lapTime = crossing.sessionTime - start
+                    val previousBest = lapRecs.minOfOrNull { it.timeS } ?: 0.0
                     lapRecs.add(LapRec(crossing.lapNumber, lapTime))
                     lapStartT = crossing.sessionTime
+                    onLapCompleted?.invoke(crossing.lapNumber, lapTime, previousBest)
                 }
             }
         }

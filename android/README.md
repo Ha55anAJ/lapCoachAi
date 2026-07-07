@@ -11,8 +11,18 @@ Native Kotlin / Jetpack Compose port of the LapCoach iOS app. Core-parity MVP:
   start/finish gate auto-plants at the first moving fix, perpendicular to the course.
 - **Sessions** — local-first JSON per session in `filesDir/sessions/`; Home list + detail
   (stat trio, speed-tinted trace, lap table).
-- **Android Auto** — car-app-library `PaneTemplate` mirroring the live HUD (speed / lap time /
-  best / laps + "Finish run"), refreshed 1 Hz.
+- **Android Auto** — car-app-library `PaneTemplate` at parity with the Apple CarPlay app:
+  idle "Ready" screen with a **Start Free Ride** action (starts the recording service from the
+  car; falls back to a toast if the OS blocks background FGS start), live Speed / Lap (or Out
+  lap) / **Δ best** / Best rows, and **Finish & Save** — refreshed 1 Hz off the same engine
+  state as the phone HUD.
+- **Voice lap coach** — parity with iOS: speaks each completed lap vs the best before it
+  ("Lap 3. 41.2 seconds. New best!"), haptic pulse (double buzz on a best), transient audio
+  ducking. Toggle on Home, persisted; announced from the recording service so it works with
+  the screen off or the run started from the car.
+- **Live Δ BEST HUD cell** — running lap vs session best, gain/loss colored (parity with iOS).
+- **GPX export** — "Export GPX" on session detail shares a GPX 1.1 file (absolute ISO8601
+  timestamps) via the system share sheet (FileProvider).
 - **Design system** — the exact iOS Theme tokens (papaya actions, cyan live data, carbon
   grounds, gain/loss/warn semantics), dark + light.
 

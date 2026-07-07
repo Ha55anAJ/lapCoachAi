@@ -28,6 +28,17 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <!-- GPX export share sheet -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.mesan.lapcoach.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- Android Auto (car-app-library template app).
              Category note: IOT is the closest self-declared category that validates for a
              driving companion; Play Store category review is a DISTRIBUTION gate — the

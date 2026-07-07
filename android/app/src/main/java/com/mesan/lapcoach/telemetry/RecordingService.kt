@@ -19,6 +19,7 @@ import android.hardware.SensorManager
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
+import com.mesan.lapcoach.coach.VoiceCoach
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -40,6 +41,7 @@ class RecordingService : Service(), SensorEventListener {
     private var sensorManager: SensorManager? = null
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var lastNotifiedLaps = -1
+    private var voiceCoach: VoiceCoach? = null
 
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
@@ -57,6 +59,13 @@ class RecordingService : Service(), SensorEventListener {
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         fused = LocationServices.getFusedLocationProviderClient(this)
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+
+        // Voice lap coach (parity with iOS): speaks each lap vs the prior best when enabled.
+        voiceCoach = VoiceCoach(this)
+        RecordingEngine.onLapCompleted = { n, lapTime, previousBest ->
+            val enabled = getSharedPreferences("lapcoach", MODE_PRIVATE).getBoolean("voiceCoach", false)
+            if (enabled) voiceCoach?.announceLap(n, lapTime, previousBest)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -96,6 +105,9 @@ class RecordingService : Service(), SensorEventListener {
     override fun onDestroy() {
         fused.removeLocationUpdates(locationCallback)
         sensorManager?.unregisterListener(this)
+        RecordingEngine.onLapCompleted = null
+        voiceCoach?.shutdown()
+        voiceCoach = null
         scope.cancel()
         super.onDestroy()
     }

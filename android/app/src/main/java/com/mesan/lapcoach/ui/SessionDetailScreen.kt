@@ -23,10 +23,31 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mesan.lapcoach.data.GpxBuilder
 import com.mesan.lapcoach.data.Session
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** Write the session's trace as GPX to cache and open the system share sheet (FileProvider). */
+private fun shareGpx(context: android.content.Context, session: Session) {
+    runCatching {
+        val gpx = GpxBuilder.document(session.trackName, session.points, session.dateMillis)
+        val dir = File(context.cacheDir, "gpx").apply { mkdirs() }
+        val file = File(dir, "${session.trackName.replace('/', '-')}-${session.id.take(8)}.gpx")
+        file.writeText(gpx)
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            context, "com.mesan.lapcoach.fileprovider", file
+        )
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "application/gpx+xml"
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(android.content.Intent.createChooser(send, "Export GPX"))
+    }
+}
 
 @Composable
 fun SessionDetailScreen(session: Session, onBack: () -> Unit) {
@@ -39,8 +60,17 @@ fun SessionDetailScreen(session: Session, onBack: () -> Unit) {
             .background(c.ink)
             .padding(18.dp)
     ) {
-        TextButton(onClick = onBack, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-            Text("‹ Sessions", color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        val context = androidx.compose.ui.platform.LocalContext.current
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                Text("‹ Sessions", color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.weight(1f))
+            if (session.points.isNotEmpty()) {
+                TextButton(onClick = { shareGpx(context, session) }) {
+                    Text("Export GPX", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
         Microlabel(fmt.format(Date(session.dateMillis)))
         Text(session.trackName, color = c.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)

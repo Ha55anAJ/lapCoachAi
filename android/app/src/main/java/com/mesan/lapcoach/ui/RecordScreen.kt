@@ -124,6 +124,15 @@ fun RecordScreen(onFinish: () -> Unit, onDiscard: () -> Unit) {
                 )
                 Divider()
                 Metric("DIST", "%.2f".format(state.distanceM / 1000), c.text, Modifier.weight(1f), unit = "km")
+                if (state.laps > 0 && state.bestLapS > 0) {
+                    // Live delta of the running lap vs session best — the glance that matters mid-lap.
+                    val delta = state.lapTimeS - state.bestLapS
+                    Divider()
+                    Metric(
+                        "Δ BEST", "%+.1f".format(delta),
+                        if (delta <= 0) c.gain else c.loss, Modifier.weight(1f)
+                    )
+                }
                 if (state.laps > 0) {
                     Divider()
                     Metric("BEST", state.bestLapS.asLapTime(), c.accent, Modifier.weight(1f))
