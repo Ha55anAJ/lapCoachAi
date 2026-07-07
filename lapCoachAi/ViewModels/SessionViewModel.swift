@@ -42,6 +42,10 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
     /// User opted to film this run on the phone (rear camera) alongside telemetry (SP5).
     @Published var filmThisRun: Bool = false
 
+    /// The camera is actually rolling (capture granted + started). Drives the HUD FILMING pill —
+    /// REC alone means telemetry, so video state must be explicit.
+    @Published private(set) var isFilming: Bool = false
+
     /// Voice lap coach — speaks each completed lap (time + delta vs best). Persisted preference.
     @Published var voiceCoach: Bool = UserDefaults.standard.bool(forKey: "voiceCoach") {
         didSet { UserDefaults.standard.set(voiceCoach, forKey: "voiceCoach") }
@@ -146,7 +150,9 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
     func saveSession() async {
         // Stop finalizes the partial lap, flushes the writer, and persists the
         // session row via SessionStore. Empty-lap sessions are still saved (spec §11).
-        let target = currentSession.map { (id: $0.id, anchor: $0.anchorUptime) }
+        // Capture identity comes from the coordinator (the VM's currentSession is not
+        // populated during a live run) and must be read BEFORE stop() clears it.
+        let target = coordinator?.captureAnchor.map { (id: $0.id, anchor: Optional($0.anchorUptime)) }
         await coordinator?.stop()
         fetchAllSessions()
         finishPhoneCapture(register: target)
@@ -174,7 +180,13 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
         videoRecorder = rec
         AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
             Task { @MainActor in
-                if granted { rec.start() } else { self?.videoRecorder = nil }
+                if granted {
+                    rec.start()
+                    self?.isFilming = true
+                } else {
+                    self?.videoRecorder = nil
+                    self?.errorMessage = "Camera declined — recording continues without video."
+                }
             }
         }
     }
@@ -183,6 +195,7 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
     private func finishPhoneCapture(register target: (id: UUID, anchor: Double?)?) {
         guard let rec = videoRecorder else { return }
         pendingCaptureTarget = target
+        isFilming = false
         rec.stop()
     }
 
@@ -208,6 +221,7 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
     /// Stop + delete the orphan clip when a run is discarded.
     private func discardPhoneCapture() {
         guard let rec = videoRecorder else { return }
+        isFilming = false
         rec.onFinish = { [weak self] name, _ in
             try? FileManager.default.removeItem(at: VideoLibrary.videosDir().appendingPathComponent(name))
             self?.videoRecorder = nil
@@ -259,6 +273,7 @@ final class SessionViewModel: ObservableObject, RecordingCoordinatorDelegate {
     private func resetLiveState() {
         currentSession = nil
         lapTimingArmed = false
+        isFilming = false
         currentLapTime = 0.0
         bestLapTime = 0.0
         lastLapTime = 0.0

@@ -33,6 +33,13 @@ final class RecordingCoordinator {
     private(set) var phase: Phase = .idle
     private(set) var telemetryFileURL: URL?
 
+    /// The active run's identity for the video-capture handoff: session id + monotonic anchor.
+    /// Read BEFORE stop() (stop clears the run state). Nil when no run is active.
+    var captureAnchor: (id: UUID, anchorUptime: Double)? {
+        guard let sessionId, let clock else { return nil }
+        return (sessionId, clock.anchorUptime)
+    }
+
     private let location: LocationSampleSource
     private let motion: MotionService
     private let sessionStore: SessionStore

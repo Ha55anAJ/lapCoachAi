@@ -430,6 +430,12 @@ struct LiveTelemetryView: View {
                 }
             }
             Spacer()
+            // REC means telemetry; the camera gets its own truthful indicator.
+            if sessionViewModel.isFilming {
+                Pill(text: "FILMING", kind: .live)
+            } else if sessionViewModel.filmThisRun && sessionViewModel.isRecording {
+                Pill(text: "NO CAM", kind: .warn)
+            }
             Pill(text: gpsAccuracy.text, kind: gpsAccuracy.kind)
         }
     }
